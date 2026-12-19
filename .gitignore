@@ -1,0 +1,26 @@
+node_modules/
+dist/
+build/
+.env
+.env.local
+*.local
+.DS_Store
+Thumbs.db
+*.log
+npm-debug.log*
+
+# Client
+client/dist/
+client/dist-ssr/
+client/test-results/
+client/playwright-report/
+client/blob-report/
+
+# Server
+server/dist/
+server/generated/
+
+# Editors
+.vscode/*
+!.vscode/extensions.json
+.idea/

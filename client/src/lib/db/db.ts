@@ -1,0 +1,111 @@
+import Dexie, { type EntityTable } from 'dexie'
+import type {
+  Habit,
+  HabitCompletion,
+  Task,
+  Goal,
+  JournalEntry,
+  LearningTrack,
+  WaterLog,
+  SleepLog,
+  ExerciseLog,
+  WellnessLog,
+  Book,
+  FocusSession,
+  DsaProblem,
+  PlacementApplication,
+  VocabWord,
+  FreelanceClient,
+  FreelanceProject,
+  TimeEntry,
+  FinanceTransaction,
+  FinanceBudget,
+  VisionCard,
+  VisionBoard,
+  Note,
+  Project,
+  XpTransaction,
+  Achievement,
+  UserProfile,
+  AppSettings,
+} from './types'
+
+export class LifeOsDatabase extends Dexie {
+  habits!: EntityTable<Habit, 'id'>
+  habitCompletions!: EntityTable<HabitCompletion, 'id'>
+  tasks!: EntityTable<Task, 'id'>
+  goals!: EntityTable<Goal, 'id'>
+  journalEntries!: EntityTable<JournalEntry, 'id'>
+  learningTracks!: EntityTable<LearningTrack, 'id'>
+  waterLogs!: EntityTable<WaterLog, 'id'>
+  sleepLogs!: EntityTable<SleepLog, 'id'>
+  exerciseLogs!: EntityTable<ExerciseLog, 'id'>
+  wellnessLogs!: EntityTable<WellnessLog, 'id'>
+  books!: EntityTable<Book, 'id'>
+  focusSessions!: EntityTable<FocusSession, 'id'>
+  dsaProblems!: EntityTable<DsaProblem, 'id'>
+  placementApplications!: EntityTable<PlacementApplication, 'id'>
+  vocabWords!: EntityTable<VocabWord, 'id'>
+  freelanceClients!: EntityTable<FreelanceClient, 'id'>
+  freelanceProjects!: EntityTable<FreelanceProject, 'id'>
+  timeEntries!: EntityTable<TimeEntry, 'id'>
+  financeTransactions!: EntityTable<FinanceTransaction, 'id'>
+  financeBudgets!: EntityTable<FinanceBudget, 'id'>
+  visionCards!: EntityTable<VisionCard, 'id'>
+  visionBoards!: EntityTable<VisionBoard, 'id'>
+  notes!: EntityTable<Note, 'id'>
+  projects!: EntityTable<Project, 'id'>
+  xpTransactions!: EntityTable<XpTransaction, 'id'>
+  achievements!: EntityTable<Achievement, 'id'>
+  userProfiles!: EntityTable<UserProfile, 'id'>
+  appSettings!: EntityTable<AppSettings, 'id'>
+
+  constructor() {
+    super('lifeos2027')
+
+    this.version(1).stores({
+      habits: 'id, userId, category, archived, sortOrder',
+      habitCompletions: 'id, userId, habitId, date, [habitId+date]',
+      tasks: 'id, userId, status, scheduledDate, dueDate, completed, sortOrder',
+      goals: 'id, userId, timeframe, year, category, archived',
+      journalEntries: 'id, userId, date',
+      learningTracks: 'id, userId, topic',
+      waterLogs: 'id, userId, date',
+      sleepLogs: 'id, userId, date',
+      exerciseLogs: 'id, userId, date',
+      wellnessLogs: 'id, userId, date',
+      books: 'id, userId, status',
+      focusSessions: 'id, userId, startedAt, type',
+      dsaProblems: 'id, userId, topic, difficulty, solved, nextRevisionAt',
+      placementApplications: 'id, userId, stage',
+      vocabWords: 'id, userId, nextReviewAt',
+      freelanceClients: 'id, userId',
+      freelanceProjects: 'id, userId, clientId, status',
+      timeEntries: 'id, userId, projectId, date',
+      financeTransactions: 'id, userId, type, category, date',
+      financeBudgets: 'id, userId, category',
+      visionCards: 'id, userId, boardId',
+      visionBoards: 'id, userId',
+      notes: 'id, userId, pinned, updatedAt',
+      projects: 'id, userId, status',
+      xpTransactions: 'id, userId, sourceId, createdAt',
+      achievements: 'id, userId, key',
+      userProfiles: 'id',
+      appSettings: 'id, userId',
+    })
+
+    // v2: compound indexes for the common (userId, date) lookups used throughout
+    // the app — removes "would benefit from a compound index" warnings and
+    // speeds up the day-scoped queries that run on nearly every page.
+    this.version(2).stores({
+      habitCompletions: 'id, userId, habitId, date, [habitId+date], [userId+date]',
+      waterLogs: 'id, userId, date, [userId+date]',
+      sleepLogs: 'id, userId, date, [userId+date]',
+      exerciseLogs: 'id, userId, date, [userId+date]',
+      wellnessLogs: 'id, userId, date, [userId+date]',
+      journalEntries: 'id, userId, date, [userId+date]',
+    })
+  }
+}
+
+export const db = new LifeOsDatabase()

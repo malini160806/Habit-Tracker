@@ -1,0 +1,151 @@
+@import "tailwindcss";
+
+/* ============================================================
+   Life OS 2027 — design tokens
+   Four themes toggled via [data-theme] on <html>.
+   Default (no attribute) = Midnight Garden.
+   ============================================================ */
+
+:root {
+  --font-display: "DM Serif Display", "Playfair Display", serif;
+  --font-body: "Manrope", "Inter", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  /* Midnight Garden (default) */
+  --color-bg: #100f1c;
+  --color-bg-secondary: #171526;
+  --color-card: #211e33;
+  --color-hover: #2c2841;
+  --color-border: #39344d;
+  --color-primary: #b9a0f5;
+  --color-primary-dim: #8b74c9;
+  --color-secondary: #f2cb75;
+  --color-success: #91ceaa;
+  --color-pink: #eba8c4;
+  --color-blue: #91b8ed;
+  --color-text: #f7f5ff;
+  --color-text-secondary: #a9a4bd;
+  --color-danger: #e38b8b;
+  --shadow-soft: 0 10px 30px -12px rgba(0, 0, 0, 0.55);
+}
+
+[data-theme="obsidian-gold"] {
+  --color-bg: #0b0b0d;
+  --color-bg-secondary: #131315;
+  --color-card: #1b1a1d;
+  --color-hover: #242226;
+  --color-border: #332f28;
+  --color-primary: #e8c468;
+  --color-primary-dim: #b89a4f;
+  --color-secondary: #f2cb75;
+  --color-success: #8fc9a3;
+  --color-pink: #d9a3b8;
+  --color-blue: #8aa9d6;
+  --color-text: #f5f1e6;
+  --color-text-secondary: #a79f8f;
+  --color-danger: #d98b8b;
+  --shadow-soft: 0 10px 30px -12px rgba(0, 0, 0, 0.7);
+}
+
+[data-theme="forest-green"] {
+  --color-bg: #0e1712;
+  --color-bg-secondary: #13201a;
+  --color-card: #1a2b22;
+  --color-hover: #22372c;
+  --color-border: #2f4a3a;
+  --color-primary: #8fd0a6;
+  --color-primary-dim: #5fa377;
+  --color-secondary: #e3c878;
+  --color-success: #91ceaa;
+  --color-pink: #e3a8bd;
+  --color-blue: #8fc1d6;
+  --color-text: #f1f8f3;
+  --color-text-secondary: #9fb5a7;
+  --color-danger: #e08b8b;
+  --shadow-soft: 0 10px 30px -12px rgba(0, 0, 0, 0.5);
+}
+
+[data-theme="warm-light"] {
+  --color-bg: #faf6ef;
+  --color-bg-secondary: #f3ece0;
+  --color-card: #ffffff;
+  --color-hover: #f3ecdf;
+  --color-border: #e5dac6;
+  --color-primary: #8a66d6;
+  --color-primary-dim: #6b4bb0;
+  --color-secondary: #c98a1f;
+  --color-success: #3f9566;
+  --color-pink: #c75d8a;
+  --color-blue: #3f6fb0;
+  --color-text: #221f2e;
+  --color-text-secondary: #6b6578;
+  --color-danger: #c0504d;
+  --shadow-soft: 0 10px 30px -12px rgba(100, 80, 40, 0.18);
+}
+
+@theme inline {
+  --color-bg: var(--color-bg);
+  --color-bg-secondary: var(--color-bg-secondary);
+  --color-card: var(--color-card);
+  --color-hover: var(--color-hover);
+  --color-border: var(--color-border);
+  --color-primary: var(--color-primary);
+  --color-primary-dim: var(--color-primary-dim);
+  --color-secondary: var(--color-secondary);
+  --color-success: var(--color-success);
+  --color-pink: var(--color-pink);
+  --color-blue: var(--color-blue);
+  --color-text: var(--color-text);
+  --color-text-secondary: var(--color-text-secondary);
+  --color-danger: var(--color-danger);
+
+  --font-display: var(--font-display);
+  --font-body: var(--font-body);
+  --font-mono: var(--font-mono);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  background-color: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-body);
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: var(--color-primary);
+  color: var(--color-bg);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border) transparent;
+}
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+*::-webkit-scrollbar-thumb {
+  background: var(--color-border);
+  border-radius: 999px;
+}
+
+/* Reduced-motion: disable non-essential animation globally */
+.reduce-motion * {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html:not(.force-motion) * {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+  }
+}

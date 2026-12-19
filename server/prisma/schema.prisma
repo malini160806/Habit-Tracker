@@ -1,0 +1,486 @@
+// Life OS 2027 — Prisma schema
+//
+// Mirrors the client's Dexie/IndexedDB data model (see client/src/lib/db/types.ts)
+// so that a signed-in account can sync the same shape of data the guest/offline
+// mode already uses. Every user-owned row carries a `userId` + index for strict
+// per-user isolation, matching the client's local scoping.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  passwordHash String
+  name         String
+  avatarColor  String   @default("#B9A0F5")
+  createdAt    DateTime @default(now())
+
+  onboardingComplete Boolean  @default(false)
+  xp                 Int      @default(0)
+  level              Int      @default(1)
+  wakeTime           String?
+  sleepTime          String?
+  waterTargetMl      Int      @default(2000)
+  bookTargetPerYear  Int      @default(12)
+  skillsToLearn      String[] @default([])
+  careerGoalsText    String?
+  financeGoalsText   String?
+  topGoals           String[] @default([])
+  habitsToBuild      String[] @default([])
+  habitsToQuit       String[] @default([])
+  yearVision         String?
+
+  settings            Settings?
+  refreshTokens       RefreshToken[]
+  habits              Habit[]
+  habitCompletions    HabitCompletion[]
+  tasks               Task[]
+  goals               Goal[]
+  journalEntries      JournalEntry[]
+  waterLogs           WaterLog[]
+  sleepLogs           SleepLog[]
+  exerciseLogs        ExerciseLog[]
+  wellnessLogs        WellnessLog[]
+  books               Book[]
+  focusSessions       FocusSession[]
+  dsaProblems         DsaProblem[]
+  placementApps       PlacementApplication[]
+  vocabWords          VocabWord[]
+  freelanceClients    FreelanceClient[]
+  freelanceProjects   FreelanceProject[]
+  financeTransactions FinanceTransaction[]
+  notes               Note[]
+  projects            Project[]
+  xpTransactions      XpTransaction[]
+  achievements        Achievement[]
+
+  @@map("users")
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String
+  expiresAt DateTime
+  createdAt DateTime  @default(now())
+  revokedAt DateTime?
+
+  @@index([userId])
+  @@map("refresh_tokens")
+}
+
+model Settings {
+  id                   String   @id @default(uuid())
+  userId               String   @unique
+  user                 User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  theme                String   @default("midnight-garden")
+  timezone             String   @default("Asia/Kolkata")
+  dateFormat           String   @default("dd MMM yyyy")
+  currency             String   @default("INR")
+  startOfWeek          Int      @default(1)
+  reducedMotion        Boolean  @default(false)
+  animationIntensity   String   @default("high")
+  soundEnabled         Boolean  @default(true)
+  dashboardWidgetOrder String[] @default([])
+  hiddenWidgets        String[] @default([])
+  widgetSizes          Json     @default("{}")
+  widgetColors         Json     @default("{}")
+  aiConsent            Boolean  @default(false)
+
+  @@map("settings")
+}
+
+model Habit {
+  id           String   @id @default(uuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name         String
+  description  String?
+  category     String
+  icon         String
+  color        String
+  plantType    String
+  frequency    String
+  weekdays     Int[]    @default([])
+  targetType   String
+  targetValue  Float?
+  targetUnit   String?
+  polarity     String
+  reminderTime String?
+  archived     Boolean  @default(false)
+  sortOrder    Int      @default(0)
+  createdAt    DateTime @default(now())
+
+  completions HabitCompletion[]
+
+  @@index([userId])
+  @@map("habits")
+}
+
+model HabitCompletion {
+  id          String   @id @default(uuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  habitId     String
+  habit       Habit    @relation(fields: [habitId], references: [id], onDelete: Cascade)
+  date        String
+  value       Float    @default(1)
+  completedAt DateTime @default(now())
+  xpAwarded   Int      @default(0)
+
+  @@unique([habitId, date])
+  @@index([userId, date])
+  @@map("habit_completions")
+}
+
+model Task {
+  id              String    @id @default(uuid())
+  userId          String
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title           String
+  notes           String?
+  completed       Boolean   @default(false)
+  completedAt     DateTime?
+  priority        String    @default("medium")
+  dueDate         String?
+  scheduledDate   String?
+  startTime       String?
+  endTime         String?
+  tags            String[]  @default([])
+  category        String?
+  recurrence      String    @default("none")
+  parentTaskId    String?
+  status          String    @default("today")
+  linkedGoalId    String?
+  priorityForDate String?
+  sortOrder       Int       @default(0)
+  createdAt       DateTime  @default(now())
+
+  @@index([userId])
+  @@index([userId, scheduledDate])
+  @@map("tasks")
+}
+
+model Goal {
+  id             String   @id @default(uuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title          String
+  description    String?
+  category       String
+  timeframe      String
+  year           Int
+  targetValue    Float
+  currentValue   Float    @default(0)
+  unit           String
+  startDate      String
+  deadline       String
+  priority       String   @default("medium")
+  milestones     Json     @default("[]")
+  linkedHabitIds String[] @default([])
+  notes          String?
+  archived       Boolean  @default(false)
+  createdAt      DateTime @default(now())
+
+  @@index([userId])
+  @@map("goals")
+}
+
+model JournalEntry {
+  id            String   @id @default(uuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date          String
+  mood          Int?
+  energy        Int?
+  stress        Int?
+  gratitude     String[] @default([])
+  goodThings    String[] @default([])
+  reflection    String?
+  oneLineMemory String?
+  freeWriting   String?
+  tags          String[] @default([])
+  prompts       Json     @default("{}")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([userId, date])
+  @@map("journal_entries")
+}
+
+model WaterLog {
+  id       String   @id @default(uuid())
+  userId   String
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date     String
+  amountMl Int
+  loggedAt DateTime @default(now())
+
+  @@index([userId, date])
+  @@map("water_logs")
+}
+
+model SleepLog {
+  id              String  @id @default(uuid())
+  userId          String
+  user            User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date            String
+  bedtime         String?
+  wakeTime        String?
+  durationMinutes Int
+  quality         Int?
+
+  @@unique([userId, date])
+  @@map("sleep_logs")
+}
+
+model ExerciseLog {
+  id              String @id @default(uuid())
+  userId          String
+  user            User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date            String
+  type            String
+  durationMinutes Int
+
+  @@index([userId, date])
+  @@map("exercise_logs")
+}
+
+model WellnessLog {
+  id                String @id @default(uuid())
+  userId            String
+  user              User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date              String
+  screenTimeMinutes Int?
+  weightKg          Float?
+  energyLevel       Int?
+  meditationMinutes Int?
+
+  @@unique([userId, date])
+  @@map("wellness_logs")
+}
+
+model Book {
+  id             String    @id @default(uuid())
+  userId         String
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title          String
+  author         String
+  coverColor     String
+  coverUrl       String?
+  totalPages     Int
+  pagesRead      Int       @default(0)
+  status         String    @default("want-to-read")
+  rating         Int?
+  notes          String?
+  favoriteQuotes String[]  @default([])
+  startedAt      DateTime?
+  completedAt    DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@index([userId])
+  @@map("books")
+}
+
+model FocusSession {
+  id                 String    @id @default(uuid())
+  userId             String
+  user               User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type               String
+  durationMinutes    Int
+  startedAt          DateTime
+  endedAt            DateTime?
+  completed          Boolean   @default(false)
+  linkedTaskId       String?
+  pausedAt           DateTime?
+  pausedAccumSeconds Int       @default(0)
+
+  @@index([userId])
+  @@map("focus_sessions")
+}
+
+model DsaProblem {
+  id               String    @id @default(uuid())
+  userId           String
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name             String
+  url              String?
+  platform         String
+  difficulty       String
+  topic            String
+  pattern          String?
+  language         String
+  attempts         Int       @default(0)
+  solved           Boolean   @default(false)
+  timeTakenMinutes Int?
+  timeComplexity   String?
+  spaceComplexity  String?
+  notes            String?
+  solution         String?
+  lastRevisedAt    DateTime?
+  nextRevisionAt   String?
+  createdAt        DateTime  @default(now())
+
+  @@index([userId])
+  @@map("dsa_problems")
+}
+
+model PlacementApplication {
+  id             String   @id @default(uuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  company        String
+  role           String
+  appliedAt      String
+  salaryPackage  String?
+  jobDescription String?
+  jobUrl         String?
+  referral       Boolean  @default(false)
+  stage          String   @default("applied")
+  followUpDate   String?
+  notes          String?
+  createdAt      DateTime @default(now())
+
+  @@index([userId])
+  @@map("placement_applications")
+}
+
+model VocabWord {
+  id             String    @id @default(uuid())
+  userId         String
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  word           String
+  meaning        String
+  synonyms       String[]  @default([])
+  antonyms       String[]  @default([])
+  example        String
+  learnedAt      DateTime  @default(now())
+  lastReviewedAt DateTime?
+  nextReviewAt   String?
+  masteryLevel   Int       @default(0)
+
+  @@index([userId])
+  @@map("vocab_words")
+}
+
+model FreelanceClient {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  company   String?
+  email     String?
+  notes     String?
+  createdAt DateTime @default(now())
+
+  projects FreelanceProject[]
+
+  @@index([userId])
+  @@map("freelance_clients")
+}
+
+model FreelanceProject {
+  id           String          @id @default(uuid())
+  userId       String
+  user         User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  clientId     String
+  client       FreelanceClient @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  title        String
+  requirements String?
+  status       String          @default("planning")
+  deadline     String?
+  milestones   Json            @default("[]")
+  totalAmount  Float           @default(0)
+  amountPaid   Float           @default(0)
+  currency     String          @default("INR")
+  createdAt    DateTime        @default(now())
+
+  @@index([userId])
+  @@map("freelance_projects")
+}
+
+model FinanceTransaction {
+  id                 String  @id @default(uuid())
+  userId             String
+  user               User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type               String
+  amount             Float
+  currency           String
+  category           String
+  note               String?
+  date               String
+  recurring          Boolean @default(false)
+  recurrenceInterval String?
+
+  @@index([userId, date])
+  @@map("finance_transactions")
+}
+
+model Note {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  content   String
+  tags      String[] @default([])
+  pinned    Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@map("notes")
+}
+
+model Project {
+  id           String   @id @default(uuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title        String
+  description  String?
+  color        String
+  status       String   @default("planning")
+  linkedGoalId String?
+  tasks        Json     @default("[]")
+  deadline     String?
+  createdAt    DateTime @default(now())
+
+  @@index([userId])
+  @@map("projects")
+}
+
+model XpTransaction {
+  id         String   @id @default(uuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  amount     Int
+  reason     String
+  sourceType String
+  sourceId   String
+  createdAt  DateTime @default(now())
+
+  @@unique([sourceId])
+  @@index([userId])
+  @@map("xp_transactions")
+}
+
+model Achievement {
+  id          String   @id @default(uuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  key         String
+  title       String
+  description String
+  icon        String
+  unlockedAt  DateTime @default(now())
+
+  @@unique([userId, key])
+  @@map("achievements")
+}

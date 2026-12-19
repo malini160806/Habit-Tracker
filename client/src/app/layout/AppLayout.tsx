@@ -1,0 +1,55 @@
+import { Outlet, NavLink } from 'react-router-dom'
+import { Sun, ListChecks, Sprout, Flower2, Menu } from 'lucide-react'
+import { Sidebar } from './Sidebar'
+import { Topbar } from './Topbar'
+import { MobileNav } from './MobileNav'
+import { useUiStore } from '@/lib/stores/uiStore'
+
+const MOBILE_TABS = [
+  { label: 'Today', to: '/today', icon: Sun },
+  { label: 'Tasks', to: '/tasks', icon: ListChecks },
+  { label: 'Habits', to: '/habits', icon: Sprout },
+  { label: 'Garden', to: '/garden', icon: Flower2 },
+]
+
+export function AppLayout() {
+  const setMobileNavOpen = useUiStore((s) => s.setMobileNavOpen)
+
+  return (
+    <div className="flex min-h-screen" style={{ background: 'var(--color-bg)', color: 'var(--color-text)' }}>
+      <Sidebar />
+      <MobileNav />
+      <div className="flex-1 min-w-0 flex flex-col pb-16 md:pb-0">
+        <Topbar />
+        <main className="flex-1 px-4 md:px-7 py-5 md:py-7 max-w-[1680px] w-full mx-auto">
+          <Outlet />
+        </main>
+      </div>
+
+      <nav
+        className="md:hidden fixed bottom-0 inset-x-0 z-40 flex items-center justify-around border-t px-2 py-2"
+        style={{ background: 'var(--color-bg-secondary)', borderColor: 'var(--color-border)' }}
+      >
+        {MOBILE_TABS.map((tab) => (
+          <NavLink
+            key={tab.to}
+            to={tab.to}
+            className="flex flex-col items-center gap-0.5 px-3 py-1 rounded-lg text-[10.5px]"
+            style={({ isActive }) => ({ color: isActive ? 'var(--color-primary)' : 'var(--color-text-secondary)' })}
+          >
+            <tab.icon className="h-5 w-5" />
+            {tab.label}
+          </NavLink>
+        ))}
+        <button
+          onClick={() => setMobileNavOpen(true)}
+          className="flex flex-col items-center gap-0.5 px-3 py-1 rounded-lg text-[10.5px]"
+          style={{ color: 'var(--color-text-secondary)' }}
+        >
+          <Menu className="h-5 w-5" />
+          More
+        </button>
+      </nav>
+    </div>
+  )
+}
