@@ -203,6 +203,99 @@ Update this after every phase.
   into one chunk (886 KB). Replaced with an explicit small icon map —
   chunk dropped to ~2 KB.
 
+## Phase 7 — Cloud sync integration (frontend ↔ deployed backend) 🚧
+
+Started 2026-12-21. Full scope requested: typed API client, full auth,
+guest→account migration for all 27 domains, continuous bidirectional
+offline sync (cursors/tombstones/conflict resolution) for all 27 domains,
+remaining 23 backend modules, and an 18-scenario test matrix. That is
+multiple weeks of work; it is being built in honest, verified slices
+instead of claimed wholesale. This section is the live checklist —
+update the checkboxes as work lands, do not mark done without an actual
+build/test run backing it.
+
+### This pass's scope (real, implemented + verified)
+- [x] Centralized typed API client (`client/src/lib/api/client.ts`) — env-based
+      URL, credentials, in-memory access token, mutex'd refresh-on-401,
+      cold-start timeout+bounded retry, guest-mode short-circuit when API
+      unset/unreachable, cross-tab token broadcast. Build-verified; the
+      cold-start error path was live-verified in-browser (see below).
+- [x] Full auth wired to UI: register/login/logout/persistent session via
+      silent refresh on boot/multi-tab broadcast/profile edit/guest
+      preserved — added as an "Account & cloud sync" section in Settings,
+      no redesign. Backend half (register/login/refresh-rotation/logout/
+      post-logout-rejection/GET me) **live-verified against the deployed
+      Render+Neon production backend** with an isolated throwaway test
+      account. Frontend half build-verified + live-rendered in-browser
+      (modal, validation, loading/error states); the actual network
+      round-trip from the local dev client hit CORS (Render's CORS_ORIGIN
+      only allow-lists the Vercel origin, not localhost) — expected given
+      how it's configured, not a code bug, and does not occur in the real
+      Vercel→Render path once this is deployed.
+- [x] Guest→account migration **scoped to Habits + Tasks + Habit
+      Completions only** (the only two domains the backend implements
+      today) — detect local data, show a count summary, offer JSON backup
+      download first, idempotent upload (client-supplied UUIDs, upsert
+      semantics, safe to retry), new local Dexie rows written under the
+      server account's userId, original guest rows left untouched. Build-
+      verified + code-reviewed; **not live-tested end-to-end** (needs this
+      code deployed first — see "Remaining" below).
+- [x] Backend: habits/tasks `create` accepts an optional client id (upsert
+      semantics) + new `POST /habits/bulk-import`,
+      `POST /habits/completions/bulk-import`, `POST /tasks/bulk-import`
+      endpoints, ownership-checked, XP re-awarded idempotently via the
+      existing `sourceId` unique constraint. No new Prisma migration
+      needed (id columns already accept client-supplied values). Server
+      build-verified + route-mapping-verified (live boot log); **not yet
+      live-tested against a real DB** (this session's local DNS to Neon
+      was flaky again — see below) — not deployed to Render yet either.
+- [x] Build + unit tests pass on both client (19/19) and server (7/7) —
+      actually executed, see final report for exact commands/output.
+
+### Bonus fix landed this pass (found while diagnosing local DB access)
+`server/.env`'s `DATABASE_URL` had `channel_binding=require`, which is
+incompatible with Prisma's connector in at least one routing path
+(confirmed: a raw-IP connection test got past the DNS problem but then
+failed with "server did not use channel binding" — a real, independent
+bug, not a DNS symptom). Removed it, kept `sslmode=require` (still fully
+encrypted) + `connect_timeout=30`. **This is only applied to the local
+`server/.env` so far — the deployed Render instance's `DATABASE_URL` env
+var likely still has `channel_binding=require` and should be updated in
+the Render dashboard too.** `.env.example` updated with a warning comment.
+
+### Explicitly deferred (not implemented this pass — see "Continuation" below)
+- Continuous background bidirectional sync engine (sync queue, cursors,
+  tombstones, version-based conflict resolution, cross-tab coordination
+  beyond auth token broadcast) for any domain. What ships this pass is a
+  **one-time, manually-triggered, one-way upload** of guest data on
+  login/signup for habits/tasks only — not ongoing two-way sync, not
+  cross-device live updates, not for the other 25 domains.
+- The other 23 backend modules (goals, journal, wellness, books, focus,
+  dsa, placement, vocab, freelance, finance, notes, projects,
+  visionboard, achievements, ...) — still schema-ready, still not wired
+  into NestJS controllers. Pattern to follow is unchanged from Phase 5's
+  note above.
+- Full 18-scenario test matrix from the request — only the scenarios
+  that are actually implemented this pass get actually tested (see final
+  report in-conversation for the exact list); the rest are honestly
+  marked not-yet-applicable rather than claimed passing.
+
+### Continuation instructions (if resuming this work later)
+1. Read this section + the in-conversation final report for exactly
+   what shipped and what was verified.
+2. Next highest-value slice: pick ONE more domain (suggest: Goals, since
+   it's read on the Today dashboard and Annual Overview) and repeat the
+   exact Habits/Tasks pattern — DTO `id` field, bulk-import endpoint,
+   service upsert, then a client repository + migration hook for it.
+3. The real architectural gap for *continuous* sync (vs. this pass's
+   one-shot upload) is: a mutation queue in Dexie (table of pending
+   ops), a `updatedAt`/version column per server row for conflict
+   detection, and a `GET /sync/changes?since=<cursor>` style pull
+   endpoint per domain. None of that exists yet — building it generically
+   once (one queue + one cursor mechanism reused by every domain) rather
+   than per-domain is the efficient path, and should happen before
+   wiring more domains one-by-one.
+
 ## Resuming this project
 Read this file top to bottom, then `ARCHITECTURE.md` for how the pieces
 fit together and `IMPLEMENTATION_PLAN.md` for what each phase actually

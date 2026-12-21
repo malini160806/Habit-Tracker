@@ -4,6 +4,7 @@ import { XpService } from '../common/xp/xp.service.js';
 import { XP_REWARDS } from '../common/xp/xp.constants.js';
 import type { CreateTaskDto } from './dto/create-task.dto.js';
 import type { UpdateTaskDto } from './dto/update-task.dto.js';
+import type { BulkImportTasksDto } from './dto/bulk-import-tasks.dto.js';
 
 @Injectable()
 export class TasksService {
@@ -21,7 +22,38 @@ export class TasksService {
 
   async create(userId: string, dto: CreateTaskDto) {
     const count = await this.prisma.task.count({ where: { userId } });
-    return this.prisma.task.create({ data: { ...dto, userId, sortOrder: dto.sortOrder ?? count } });
+    const { id, ...rest } = dto;
+    const data = { ...rest, userId, sortOrder: dto.sortOrder ?? count };
+
+    if (!id) return this.prisma.task.create({ data });
+
+    const existing = await this.prisma.task.findUnique({ where: { id } });
+    if (existing) {
+      if (existing.userId !== userId) throw new ForbiddenException('id already in use');
+      return existing;
+    }
+    return this.prisma.task.create({ data: { ...data, id } });
+  }
+
+  /** Idempotent bulk import for guest→account migration. Skips tasks whose id already exists. */
+  async importTasks(userId: string, dto: BulkImportTasksDto) {
+    let imported = 0;
+    let skipped = 0;
+    let xpAwarded = 0;
+    for (const task of dto.tasks) {
+      const before = task.id ? await this.prisma.task.findUnique({ where: { id: task.id } }) : null;
+      if (before) {
+        skipped++;
+        continue;
+      }
+      const created = await this.create(userId, task);
+      imported++;
+      if (created.completed) {
+        const result = await this.xp.award(userId, XP_REWARDS.task, 'Completed task', 'task', `task:${created.id}`);
+        if (result.awarded) xpAwarded += result.amount;
+      }
+    }
+    return { imported, skipped, xpAwarded, total: dto.tasks.length };
   }
 
   private async ensureOwnership(userId: string, taskId: string) {

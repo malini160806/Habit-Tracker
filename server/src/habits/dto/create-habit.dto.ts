@@ -1,6 +1,6 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiPropertyOptional, ApiProperty } from '@nestjs/swagger';
 import {
-  IsArray, IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, Max, Min,
+  IsArray, IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Max, Min,
 } from 'class-validator';
 
 const TARGET_TYPES = ['boolean', 'numeric', 'time'];
@@ -8,6 +8,10 @@ const FREQUENCIES = ['daily', 'weekly', 'weekdays', 'custom'];
 const POLARITIES = ['positive', 'negative'];
 
 export class CreateHabitDto {
+  // Optional client-supplied id (UUID) so the client's locally-generated id and the
+  // server row's id are the same value — this is what makes guest→account migration
+  // and future sync upserts idempotent (create() upserts by this id when provided).
+  @ApiPropertyOptional() @IsOptional() @IsUUID() id?: string;
   @ApiProperty() @IsString() name!: string;
   @ApiPropertyOptional() @IsOptional() @IsString() description?: string;
   @ApiProperty() @IsString() category!: string;

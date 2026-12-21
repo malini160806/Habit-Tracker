@@ -1,0 +1,214 @@
+/**
+ * Centralized API client for the NestJS backend.
+ *
+ * Guest-mode-first: if VITE_API_BASE_URL is unset, `apiEnabled` is false and every
+ * call rejects immediately with ApiDisabledError — callers must treat that as "stay
+ * local", never as a hard failure. The app must work with zero backend regardless.
+ */
+
+const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '')
+export const apiEnabled = API_BASE.length > 0
+
+export class ApiDisabledError extends Error {
+  constructor() {
+    super('API base URL is not configured — running in guest/offline-only mode')
+    this.name = 'ApiDisabledError'
+  }
+}
+
+export class ApiError extends Error {
+  status: number
+  body: unknown
+  constructor(status: number, message: string, body: unknown) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+    this.body = body
+  }
+}
+
+export class ApiNetworkError extends Error {
+  constructor(message = 'Network request failed') {
+    super(message)
+    this.name = 'ApiNetworkError'
+  }
+}
+
+// --- In-memory access token (never persisted to localStorage/IndexedDB) ---
+let accessToken: string | null = null
+type AuthExpiredListener = () => void
+const authExpiredListeners = new Set<AuthExpiredListener>()
+
+export function getAccessToken(): string | null {
+  return accessToken
+}
+
+export function setAccessToken(token: string | null) {
+  accessToken = token
+  broadcastToken(token)
+}
+
+export function onAuthExpired(listener: AuthExpiredListener): () => void {
+  authExpiredListeners.add(listener)
+  return () => authExpiredListeners.delete(listener)
+}
+
+function notifyAuthExpired() {
+  accessToken = null
+  for (const l of authExpiredListeners) l()
+}
+
+// --- Cross-tab token sharing, so a refresh in one tab updates the others instead of
+// every tab independently racing the rotating refresh-token cookie. ---
+let channel: BroadcastChannel | null = null
+try {
+  if (typeof BroadcastChannel !== 'undefined') {
+    channel = new BroadcastChannel('lifeos-auth')
+    channel.onmessage = (e) => {
+      if (e.data?.type === 'token') accessToken = e.data.token
+      if (e.data?.type === 'logout') notifyAuthExpired()
+    }
+  }
+} catch {
+  channel = null
+}
+
+function broadcastToken(token: string | null) {
+  try {
+    channel?.postMessage({ type: 'token', token })
+  } catch {
+    /* ignore — best-effort only */
+  }
+}
+
+export function broadcastLogout() {
+  try {
+    channel?.postMessage({ type: 'logout' })
+  } catch {
+    /* ignore */
+  }
+}
+
+// --- Request options ---
+interface RequestOptions {
+  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'
+  body?: unknown
+  /** Safe to automatically retry on timeout/network/5xx (cold start). Only set this for
+   *  requests that are provably safe to repeat (GETs, or upserts keyed by a stable id). */
+  idempotent?: boolean
+  /** Skip the automatic 401 -> refresh -> retry dance (used by the auth endpoints themselves). */
+  skipAuthRetry?: boolean
+  timeoutMs?: number
+}
+
+const DEFAULT_TIMEOUT_MS = 20_000
+// Render free-tier instances can take 30-60s to wake from sleep; give the retry path room.
+const RETRY_DELAYS_MS = [2_000, 6_000]
+
+function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+async function doFetch(path: string, opts: RequestOptions, token: string | null, timeoutMs: number): Promise<Response> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  try {
+    return await fetch(`${API_BASE}${path}`, {
+      method: opts.method ?? 'GET',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      credentials: 'include', // send/receive the httpOnly refresh cookie cross-site
+      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+      signal: controller.signal,
+    })
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+function isRetryableStatus(status: number) {
+  return status === 502 || status === 503 || status === 504
+}
+
+// Mutex so concurrent 401s trigger exactly one /auth/refresh call, not one per caller.
+let refreshInFlight: Promise<boolean> | null = null
+
+async function performRefresh(): Promise<boolean> {
+  if (refreshInFlight) return refreshInFlight
+  refreshInFlight = (async () => {
+    try {
+      const res = await doFetch('/auth/refresh', { method: 'POST', skipAuthRetry: true }, null, DEFAULT_TIMEOUT_MS)
+      if (!res.ok) return false
+      const data = (await res.json()) as { accessToken: string }
+      setAccessToken(data.accessToken)
+      return true
+    } catch {
+      return false
+    } finally {
+      refreshInFlight = null
+    }
+  })()
+  return refreshInFlight
+}
+
+export async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
+  if (!apiEnabled) throw new ApiDisabledError()
+
+  const attempts = opts.idempotent ? RETRY_DELAYS_MS.length + 1 : 1
+  let lastError: unknown
+
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    if (attempt > 0) await sleep(RETRY_DELAYS_MS[attempt - 1])
+
+    try {
+      const timeoutMs = opts.timeoutMs ?? (attempt === 0 ? DEFAULT_TIMEOUT_MS : 30_000)
+      let res = await doFetch(path, opts, accessToken, timeoutMs)
+
+      if (res.status === 401 && !opts.skipAuthRetry) {
+        const refreshed = await performRefresh()
+        if (refreshed) {
+          res = await doFetch(path, opts, accessToken, timeoutMs)
+        } else {
+          notifyAuthExpired()
+        }
+      }
+
+      if (!res.ok) {
+        if (opts.idempotent && isRetryableStatus(res.status) && attempt < attempts - 1) {
+          lastError = new ApiError(res.status, `Request failed with ${res.status}`, null)
+          continue
+        }
+        let body: unknown = null
+        try {
+          body = await res.json()
+        } catch {
+          /* no body */
+        }
+        const message = (body as { message?: string })?.message ?? `Request failed with ${res.status}`
+        throw new ApiError(res.status, message, body)
+      }
+
+      if (res.status === 204) return undefined as T
+      return (await res.json()) as T
+    } catch (err) {
+      if (err instanceof ApiError) throw err
+      lastError = err
+      const isAbort = err instanceof DOMException && err.name === 'AbortError'
+      if (opts.idempotent && attempt < attempts - 1 && (isAbort || err instanceof TypeError)) {
+        continue // network failure or timeout — safe to retry, this call is idempotent
+      }
+      throw new ApiNetworkError(isAbort ? 'Request timed out' : 'Network request failed')
+    }
+  }
+
+  throw lastError instanceof Error ? lastError : new ApiNetworkError()
+}
+
+export const api = {
+  get: <T>(path: string, opts?: Omit<RequestOptions, 'method'>) => request<T>(path, { ...opts, method: 'GET', idempotent: opts?.idempotent ?? true }),
+  post: <T>(path: string, body?: unknown, opts?: Omit<RequestOptions, 'method' | 'body'>) => request<T>(path, { ...opts, method: 'POST', body }),
+  patch: <T>(path: string, body?: unknown, opts?: Omit<RequestOptions, 'method' | 'body'>) => request<T>(path, { ...opts, method: 'PATCH', body }),
+  delete: <T>(path: string, opts?: Omit<RequestOptions, 'method'>) => request<T>(path, { ...opts, method: 'DELETE' }),
+}

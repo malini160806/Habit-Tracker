@@ -6,6 +6,7 @@ import type { AuthenticatedUser } from '../auth/types.js';
 import { TasksService } from './tasks.service.js';
 import { CreateTaskDto } from './dto/create-task.dto.js';
 import { UpdateTaskDto } from './dto/update-task.dto.js';
+import { BulkImportTasksDto } from './dto/bulk-import-tasks.dto.js';
 
 @ApiTags('tasks')
 @ApiBearerAuth()
@@ -37,5 +38,10 @@ export class TasksController {
   @Post(':id/toggle-completion')
   toggleCompletion(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
     return this.tasksService.toggleCompletion(user.id, id);
+  }
+
+  @Post('bulk-import')
+  bulkImport(@CurrentUser() user: AuthenticatedUser, @Body() dto: BulkImportTasksDto) {
+    return this.tasksService.importTasks(user.id, dto);
   }
 }

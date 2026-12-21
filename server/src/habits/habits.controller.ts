@@ -7,6 +7,7 @@ import { HabitsService } from './habits.service.js';
 import { CreateHabitDto } from './dto/create-habit.dto.js';
 import { UpdateHabitDto } from './dto/update-habit.dto.js';
 import { ToggleCompletionDto } from './dto/toggle-completion.dto.js';
+import { BulkImportHabitsDto, BulkImportCompletionsDto } from './dto/bulk-import.dto.js';
 
 @ApiTags('habits')
 @ApiBearerAuth()
@@ -47,5 +48,15 @@ export class HabitsController {
     @Body() dto: ToggleCompletionDto,
   ) {
     return this.habitsService.toggleCompletion(user.id, id, dto);
+  }
+
+  @Post('bulk-import')
+  bulkImport(@CurrentUser() user: AuthenticatedUser, @Body() dto: BulkImportHabitsDto) {
+    return this.habitsService.importHabits(user.id, dto);
+  }
+
+  @Post('completions/bulk-import')
+  bulkImportCompletions(@CurrentUser() user: AuthenticatedUser, @Body() dto: BulkImportCompletionsDto) {
+    return this.habitsService.importCompletions(user.id, dto);
   }
 }

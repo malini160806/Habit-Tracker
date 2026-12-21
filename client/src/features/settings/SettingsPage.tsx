@@ -3,6 +3,7 @@ import { Download, Upload, Trash2, AlertTriangle } from 'lucide-react'
 import { Card } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { Input, Label, Select } from '@/components/ui/Field'
+import { AccountSection } from './AccountSection'
 import { useCurrentUser, useCurrentUserId, useSettings } from '@/lib/hooks/useCurrentUser'
 import { useSessionStore } from '@/lib/stores/sessionStore'
 import { useUiStore } from '@/lib/stores/uiStore'
@@ -107,6 +108,8 @@ export default function SettingsPage() {
   return (
     <div className="space-y-6 max-w-[720px]">
       <h2 className="text-[22px]" style={{ fontFamily: 'var(--font-display)' }}>Settings</h2>
+
+      <AccountSection />
 
       <Card className="!p-5">
         <p className="text-[14px] mb-3" style={{ fontFamily: 'var(--font-display)' }}>Profile</p>

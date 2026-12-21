@@ -1,11 +1,13 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString } from 'class-validator';
+import { IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID } from 'class-validator';
 
 const PRIORITIES = ['low', 'medium', 'high', 'urgent'];
 const RECURRENCES = ['none', 'daily', 'weekly', 'monthly'];
 const STATUSES = ['inbox', 'today', 'upcoming', 'done'];
 
 export class CreateTaskDto {
+  // Optional client-supplied id — see CreateHabitDto for why (idempotent migration/sync upserts).
+  @ApiPropertyOptional() @IsOptional() @IsUUID() id?: string;
   @ApiProperty() @IsString() title!: string;
   @ApiPropertyOptional() @IsOptional() @IsString() notes?: string;
   @ApiPropertyOptional({ enum: PRIORITIES }) @IsOptional() @IsIn(PRIORITIES) priority?: string;

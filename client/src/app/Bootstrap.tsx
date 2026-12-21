@@ -2,11 +2,18 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { useSessionStore } from '@/lib/stores/sessionStore'
 import { createGuestUser } from '@/lib/db/seed'
 import { db } from '@/lib/db/db'
+import { apiEnabled, onAuthExpired } from '@/lib/api/client'
+import { restoreSession } from '@/lib/api/authApi'
+import { ensureLocalProfileForAccount } from '@/lib/auth/accountSync'
+import { useUiStore } from '@/lib/stores/uiStore'
 
 /** Ensures a local guest profile exists before the app renders anything that needs it. */
 export function Bootstrap({ children }: { children: ReactNode }) {
   const userId = useSessionStore((s) => s.userId)
   const setSession = useSessionStore((s) => s.setSession)
+  const setAuthenticated = useSessionStore((s) => s.setAuthenticated)
+  const clearSession = useSessionStore((s) => s.clearSession)
+  const pushToast = useUiStore((s) => s.pushToast)
   const [ready, setReady] = useState(false)
 
   useEffect(() => {
@@ -31,6 +38,35 @@ export function Bootstrap({ children }: { children: ReactNode }) {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  // Non-blocking: try to silently restore an authenticated session via the httpOnly
+  // refresh cookie. Guests and offline users are never held up waiting on this (it
+  // may take a while on a cold Render instance) — it only upgrades the session if/when
+  // it succeeds. See Phase 5/8 requirement: never block the app on backend availability.
+  useEffect(() => {
+    if (!apiEnabled || !ready) return
+    let cancelled = false
+    restoreSession().then(async (user) => {
+      if (cancelled || !user) return
+      await ensureLocalProfileForAccount(user)
+      setAuthenticated(user.id, user.email)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [ready, setAuthenticated])
+
+  useEffect(() => {
+    return onAuthExpired(() => {
+      // Refresh token is gone/invalid (revoked, expired, logged out elsewhere) —
+      // drop back to a fresh local guest profile rather than leaving a stale,
+      // unauthenticated "authenticated" UI state around.
+      createGuestUser().then((newGuestId) => {
+        clearSession(newGuestId)
+        pushToast({ message: 'Your session ended — continuing as guest.', variant: 'info' })
+      })
+    })
+  }, [clearSession, pushToast])
 
   if (!ready) {
     return (
