@@ -54,14 +54,26 @@ export class AuthController {
   async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const payload = req.user as RefreshTokenPayload;
     await this.authService.logout(payload.sub, payload.jti);
-    res.clearCookie(REFRESH_COOKIE);
+    const isProduction = this.config.get('NODE_ENV') === 'production';
+    res.clearCookie(REFRESH_COOKIE, {
+      httpOnly: true,
+      secure: isProduction,
+      sameSite: isProduction ? 'none' : 'lax',
+      path: '/',
+    });
   }
 
   private setRefreshCookie(res: Response, token: string, expiresAt: Date) {
+    const isProduction = this.config.get('NODE_ENV') === 'production';
     res.cookie(REFRESH_COOKIE, token, {
       httpOnly: true,
-      secure: this.config.get('NODE_ENV') === 'production',
-      sameSite: 'lax',
+      // Vercel (frontend) and Render (backend) are different sites, so the
+      // refresh cookie must be SameSite=None in production to be sent on
+      // cross-site fetches; that requires Secure, which browsers enforce
+      // together with SameSite=None. Dev keeps Lax since localhost:5173 and
+      // localhost:3000 are same-site.
+      secure: isProduction,
+      sameSite: isProduction ? 'none' : 'lax',
       expires: expiresAt,
       path: '/',
     });

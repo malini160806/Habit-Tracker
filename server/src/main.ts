@@ -12,8 +12,12 @@ async function bootstrap() {
 
   app.use(helmet());
   app.use(cookieParser());
+  const corsOrigins = (config.get<string>('CORS_ORIGIN') ?? 'http://localhost:5173')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
   app.enableCors({
-    origin: config.get<string>('CORS_ORIGIN') ?? 'http://localhost:5173',
+    origin: corsOrigins,
     credentials: true,
   });
   app.useGlobalPipes(
@@ -33,6 +37,7 @@ async function bootstrap() {
   const document = SwaggerModule.createDocument(app, swaggerConfig);
   SwaggerModule.setup('docs', app, document);
 
-  await app.listen(config.get<string>('PORT') ?? 3000);
+  const port = config.get<string>('PORT') ?? 3000;
+  await app.listen(port, '0.0.0.0');
 }
 await bootstrap();
