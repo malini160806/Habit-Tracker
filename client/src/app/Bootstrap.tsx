@@ -6,15 +6,28 @@ import { apiEnabled, onAuthExpired } from '@/lib/api/client'
 import { restoreSession } from '@/lib/api/authApi'
 import { ensureLocalProfileForAccount } from '@/lib/auth/accountSync'
 import { useUiStore } from '@/lib/stores/uiStore'
+import { initNetworkTriggers, setActiveUser, syncNow } from '@/lib/sync/syncManager'
 
 /** Ensures a local guest profile exists before the app renders anything that needs it. */
 export function Bootstrap({ children }: { children: ReactNode }) {
   const userId = useSessionStore((s) => s.userId)
+  const isAuthenticated = useSessionStore((s) => s.isAuthenticated)
   const setSession = useSessionStore((s) => s.setSession)
   const setAuthenticated = useSessionStore((s) => s.setAuthenticated)
   const clearSession = useSessionStore((s) => s.clearSession)
   const pushToast = useUiStore((s) => s.pushToast)
   const [ready, setReady] = useState(false)
+
+  useEffect(() => {
+    initNetworkTriggers()
+  }, [])
+
+  // Drive the sync manager from auth state: syncing only ever runs for an
+  // authenticated (non-guest) account, never for guests, never while signed out.
+  useEffect(() => {
+    setActiveUser(isAuthenticated ? userId : null)
+    if (isAuthenticated && userId) void syncNow()
+  }, [isAuthenticated, userId])
 
   useEffect(() => {
     let cancelled = false

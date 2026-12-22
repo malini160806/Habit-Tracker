@@ -2,7 +2,14 @@ import { db } from '../db/db'
 import { createId } from '../utils/id'
 import { awardXp, revokeXp, XP_REWARDS } from '../xp'
 import { todayKey } from '../utils/dates'
+import { enqueueMutation } from '../sync/syncQueue'
+import { getDeviceId } from '../sync/deviceId'
+import { requestSync } from '../sync/syncManager'
 import type { Task } from '../db/types'
+
+function isSyncable(userId: string): boolean {
+  return !userId.startsWith('guest-')
+}
 
 export interface CreateTaskInput {
   userId: string
@@ -40,26 +47,111 @@ export async function createTask(input: CreateTaskInput): Promise<Task> {
     linkedGoalId: input.linkedGoalId,
     createdAt: new Date().toISOString(),
     sortOrder: count,
+    version: 1,
   }
-  await db.tasks.add(task)
+
+  if (isSyncable(input.userId)) {
+    await db.transaction('rw', [db.tasks, db.syncQueue], async () => {
+      await db.tasks.add(task)
+      await enqueueMutation({
+        userId: input.userId,
+        deviceId: getDeviceId(),
+        entityType: 'task',
+        entityId: task.id,
+        operation: 'CREATE',
+        payload: task as unknown as Record<string, unknown>,
+      })
+    })
+    requestSync('task-create')
+  } else {
+    await db.tasks.add(task)
+  }
   return task
 }
 
 export async function updateTask(id: string, patch: Partial<Task>): Promise<void> {
-  await db.tasks.update(id, patch)
+  const existing = await db.tasks.get(id)
+  if (!existing) return
+  const baseVersion = existing.version ?? 1
+
+  if (isSyncable(existing.userId)) {
+    await db.transaction('rw', [db.tasks, db.syncQueue], async () => {
+      await db.tasks.update(id, { ...patch, version: baseVersion + 1 })
+      await enqueueMutation({
+        userId: existing.userId,
+        deviceId: getDeviceId(),
+        entityType: 'task',
+        entityId: id,
+        operation: 'UPDATE',
+        payload: patch,
+        baseVersion,
+      })
+    })
+    requestSync('task-update')
+  } else {
+    await db.tasks.update(id, patch)
+  }
 }
 
 export async function deleteTask(id: string): Promise<void> {
-  await db.tasks.delete(id)
-  await db.tasks.filter((t) => t.parentTaskId === id).delete()
+  const existing = await db.tasks.get(id)
+  if (!existing) return
+  const baseVersion = existing.version ?? 1
+  const childIds = await db.tasks.filter((t) => t.parentTaskId === id).primaryKeys()
+
+  if (isSyncable(existing.userId)) {
+    await db.transaction('rw', [db.tasks, db.syncQueue], async () => {
+      await db.tasks.delete(id)
+      await db.tasks.filter((t) => t.parentTaskId === id).delete()
+      await enqueueMutation({
+        userId: existing.userId,
+        deviceId: getDeviceId(),
+        entityType: 'task',
+        entityId: id,
+        operation: 'DELETE',
+        payload: {},
+        baseVersion,
+      })
+      for (const childId of childIds) {
+        await enqueueMutation({
+          userId: existing.userId,
+          deviceId: getDeviceId(),
+          entityType: 'task',
+          entityId: String(childId),
+          operation: 'DELETE',
+          payload: {},
+        })
+      }
+    })
+    requestSync('task-delete')
+  } else {
+    await db.tasks.delete(id)
+    await db.tasks.filter((t) => t.parentTaskId === id).delete()
+  }
 }
 
 export async function toggleTaskCompletion(task: Task): Promise<{ xpAwarded: number }> {
   const nowDone = !task.completed
-  await db.tasks.update(task.id, {
-    completed: nowDone,
-    completedAt: nowDone ? new Date().toISOString() : undefined,
-  })
+  const baseVersion = task.version ?? 1
+  const patch = { completed: nowDone, completedAt: nowDone ? new Date().toISOString() : undefined }
+
+  if (isSyncable(task.userId)) {
+    await db.transaction('rw', [db.tasks, db.syncQueue], async () => {
+      await db.tasks.update(task.id, { ...patch, version: baseVersion + 1 })
+      await enqueueMutation({
+        userId: task.userId,
+        deviceId: getDeviceId(),
+        entityType: 'task',
+        entityId: task.id,
+        operation: 'UPDATE',
+        payload: patch,
+        baseVersion,
+      })
+    })
+    requestSync('task-toggle')
+  } else {
+    await db.tasks.update(task.id, patch)
+  }
 
   const sourceId = `task:${task.id}`
   if (nowDone) {

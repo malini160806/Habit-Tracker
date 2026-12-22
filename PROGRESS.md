@@ -296,6 +296,105 @@ the Render dashboard too.** `.env.example` updated with a warning comment.
    than per-domain is the efficient path, and should happen before
    wiring more domains one-by-one.
 
+## Phase 8 — Automatic cross-device cloud sync 🚧
+
+Started 2026-12-22. Full scope requested: persistent offline mutation queue,
+server-authoritative sync cursors/versions/tombstones, continuous
+bidirectional sync for every module, conflict resolution, expanded guest
+migration, and a 50-scenario test matrix. See `SYNC_ARCHITECTURE.md` for the
+design (esp. why a transactionally-serialized per-user counter is used
+instead of a timestamp or plain auto-increment id for the pull cursor) and
+`SYNC_COVERAGE.md` for the live per-module matrix — that table is the source
+of truth for what's wired today; this section is the narrative log.
+
+### Done and verified this phase
+- [x] **Core sync engine** (server `POST /sync/push`, `GET /sync/pull`,
+      `POST /sync/bootstrap`, `GET /sync/status` + client `syncEngine.ts`/
+      `syncManager.ts`/`syncQueue.ts`/`syncMetadata.ts`/`syncConflicts.ts`/
+      `syncTriggers` via `initNetworkTriggers`) — idempotent push (replay by
+      `mutationId`), optimistic-concurrency conflicts (`baseVersion` vs.
+      server `version`), soft-delete tombstones, resumable paginated
+      bootstrap, a transactionally-serialized per-user `seq` cursor safe
+      against out-of-commit-order writes, debounced event-driven triggers
+      (online/visibility/focus/90s foreground poll, all skipped when
+      offline/guest/signed-out), a `BroadcastChannel` + Dexie lease so only
+      one browser tab per account runs a cycle at a time.
+- [x] **Habits, Habit Completions, Tasks** fully wired end-to-end and
+      **live-tested against the production Neon database** with an isolated
+      test account (13-scenario curl matrix — idempotent retry, conflict
+      detection, bootstrap, simultaneous-completion convergence with no
+      double XP; see SYNC_TEST_REPORT.md). Migration
+      `20261222000712_phase8_sync_engine` applied to production.
+- [x] **Goals, Projects** wired end-to-end this pass (backend CRUD modules +
+      sync handlers + client action wiring) — build-verified, unit-tested
+      (new `client/src/lib/sync/syncQueue.spec.ts`, 14 tests), **and
+      live-tested against the production Neon database** (12-scenario
+      matrix: idempotent push/retry, pull, version conflicts, bootstrap
+      across all 5 entity types, XP award+clawback on goal completion/
+      deletion, full REST CRUD — see SYNC_TEST_REPORT.md). Migration
+      `20261222120000_goals_projects_sync` applied to production
+      (user-confirmed before running). Goal completion XP (500, major-goal)
+      is computed server-side, deduped by `goal:<id>`, atomically with the
+      write that crosses the target.
+- [x] **Client-side sync engine unit tests** — previously the honest gap
+      flagged in SYNC_TEST_REPORT.md ("client engine doesn't exist yet").
+      Now 14 tests covering queue lifecycle (enqueue/apply/fail-and-retry/
+      reject/crash-recovery), the multi-tab lease, conflict resolution, and
+      guest-vs-authenticated enqueue gating. Full client suite: 33/33 passing.
+- [x] **Bug fix: XP writes are now transactional.** `XpService.award`/
+      `revoke` previously wrote through the plain Prisma client even inside
+      a handler's `$transaction`, so an XP change could commit independently
+      of the business write it was rewarding. Fixed across all 11 call
+      sites (both the plain REST paths and the sync handlers) by threading
+      the transaction client through explicitly — see SYNC_ARCHITECTURE.md.
+- [x] Conflict-resolution UI (Settings → Account & Cloud Sync →
+      "Resolve N conflicts": keep-this-device / use-cloud-version), sync
+      status panel (Synced/Syncing/Offline/Failed/Conflict, pending/failed
+      counts, Sync now, Retry failed), all reusing existing components —
+      no redesign.
+- [x] Full regression pass after every change this phase: client `tsc -b`
+      clean, `npm run build` clean (incl. PWA SW regen), `npx vitest run`
+      33/33; server `npm run build` clean, `npx vitest run` 7/7.
+
+### Resolved this pass
+- Migration `20261222120000_goals_projects_sync` was prepared, shown to the
+  user for explicit confirmation, then applied to production via
+  `prisma migrate deploy` and live-tested (see SYNC_TEST_REPORT.md). Also
+  found+fixed in the same pass: `push.dto.ts`'s `SYNC_ENTITY_TYPES` whitelist
+  hadn't been extended alongside `sync.service.ts`'s handler map, so the
+  first live goal push 400'd before reaching the handler — fixed, and noted
+  as a two-places-to-update gotcha for the next module (see
+  SYNC_TEST_REPORT.md "Bug found" and the memory file's resume notes).
+
+### Explicitly not done yet (honest gaps — see SYNC_COVERAGE.md for the full matrix)
+- Journal, Notes, Water/Sleep/Exercise/Wellness logs, Books, Focus sessions,
+  DSA, Placement, Vocab, Freelance, Finance, Vision board, Achievements,
+  Settings/preferences sync, XP as a read-only pull stream — all still
+  `backend-ready → not wired` or `no-model` per the coverage matrix. The
+  engine is generic; each is now a mechanical repeat of the Goal/Project
+  pattern (see SYNC_ARCHITECTURE.md → "Adding a new synced module").
+- Expanded guest migration (still scoped to Habits/Tasks only, from Phase 7).
+- Two-independent-browser-context Playwright cross-device test (backend
+  cross-device convergence was tested at the API level with two distinct
+  `deviceId`s; a full UI-level two-browser test is still pending).
+- The full 50-scenario test matrix from the request — only scenarios that
+  are actually implemented get actually tested; see SYNC_TEST_REPORT.md for
+  the honest list of what ran vs. what's still open.
+
+### Continuation instructions (if resuming this work later)
+1. Read this section + `SYNC_COVERAGE.md` (per-module status) +
+   `SYNC_TEST_REPORT.md` (exact commands/output already run) first.
+2. If the Goals/Projects migration above has been approved and applied,
+   re-run the live curl test matrix for those two entities (copy the
+   Habits/Tasks matrix in SYNC_TEST_REPORT.md) before wiring anything else.
+3. Next module to wire: pick one from the "explicitly not done yet" list —
+   the date-keyed daily logs (Water/Sleep/Exercise/Wellness — all shaped
+   like `{userId, date, ...}` with a `[userId,date]` unique constraint) are
+   the most mechanical next batch; Journal/Notes need the "preserve both on
+   text conflict" UI concession planned in SYNC_ARCHITECTURE.md's
+   "Conflict handling" section (the existing keep-mine/keep-cloud modal is a
+   safe default in the meantime — it never silently discards text).
+
 ## Resuming this project
 Read this file top to bottom, then `ARCHITECTURE.md` for how the pieces
 fit together and `IMPLEMENTATION_PLAN.md` for what each phase actually

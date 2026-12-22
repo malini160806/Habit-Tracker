@@ -132,20 +132,29 @@ function isRetryableStatus(status: number) {
   return status === 502 || status === 503 || status === 504
 }
 
-// Mutex so concurrent 401s trigger exactly one /auth/refresh call, not one per caller.
-let refreshInFlight: Promise<boolean> | null = null
+interface RefreshResult {
+  ok: boolean
+  user?: unknown
+}
 
-async function performRefresh(): Promise<boolean> {
+// Mutex so concurrent 401s trigger exactly one /auth/refresh call, not one per caller.
+let refreshInFlight: Promise<RefreshResult> | null = null
+
+// Exported so any caller needing an explicit refresh (e.g. the silent session-restore
+// on app boot) shares this exact mutex instead of racing it with an independent
+// /auth/refresh call — refresh tokens rotate and are single-use, so two concurrent
+// refresh calls will always make the loser fail with "refresh token no longer valid."
+export async function performRefresh(): Promise<RefreshResult> {
   if (refreshInFlight) return refreshInFlight
   refreshInFlight = (async () => {
     try {
       const res = await doFetch('/auth/refresh', { method: 'POST', skipAuthRetry: true }, null, DEFAULT_TIMEOUT_MS)
-      if (!res.ok) return false
-      const data = (await res.json()) as { accessToken: string }
+      if (!res.ok) return { ok: false }
+      const data = (await res.json()) as { accessToken: string; user: unknown }
       setAccessToken(data.accessToken)
-      return true
+      return { ok: true, user: data.user }
     } catch {
-      return false
+      return { ok: false }
     } finally {
       refreshInFlight = null
     }
@@ -168,7 +177,7 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
 
       if (res.status === 401 && !opts.skipAuthRetry) {
         const refreshed = await performRefresh()
-        if (refreshed) {
+        if (refreshed.ok) {
           res = await doFetch(path, opts, accessToken, timeoutMs)
         } else {
           notifyAuthExpired()

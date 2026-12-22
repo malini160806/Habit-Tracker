@@ -1,4 +1,4 @@
-import { api, apiEnabled, setAccessToken, broadcastLogout } from './client'
+import { api, apiEnabled, setAccessToken, broadcastLogout, performRefresh } from './client'
 
 export interface ServerUser {
   id: string
@@ -41,17 +41,18 @@ export async function login(email: string, password: string): Promise<ServerUser
   return res.user
 }
 
-/** Silent session restore on app boot — relies solely on the httpOnly refresh cookie. */
+/**
+ * Silent session restore on app boot — relies solely on the httpOnly refresh cookie.
+ * Goes through the same shared refresh mutex as a 401-triggered refresh (performRefresh)
+ * rather than calling /auth/refresh directly — the refresh token rotates and is
+ * single-use, so two independent concurrent refresh calls would make one of them fail
+ * with "refresh token no longer valid" even though the session is actually fine.
+ */
 export async function restoreSession(): Promise<ServerUser | null> {
   if (!apiEnabled) return null
-  try {
-    const res = await api.post<AuthResponse>('/auth/refresh', undefined, { skipAuthRetry: true })
-    setAccessToken(res.accessToken)
-    return res.user
-  } catch {
-    setAccessToken(null)
-    return null
-  }
+  const result = await performRefresh()
+  if (!result.ok) return null
+  return (result.user as ServerUser) ?? null
 }
 
 export async function logout(): Promise<void> {

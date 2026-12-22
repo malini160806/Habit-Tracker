@@ -61,7 +61,69 @@ model User {
   xpTransactions      XpTransaction[]
   achievements        Achievement[]
 
+  syncCounter      SyncCounter?
+  syncChanges      SyncChange[]
+  syncMutationLogs SyncMutationLog[]
+  syncDevices      SyncDevice[]
+
   @@map("users")
+}
+
+/// Phase 8 sync: one row per user, incremented inside the same transaction as
+/// every synced business write. See SYNC_ARCHITECTURE.md — this is what makes
+/// the pull cursor safe against out-of-commit-order sequence allocation.
+model SyncCounter {
+  userId String @id
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  value  Int    @default(0)
+
+  @@map("sync_counters")
+}
+
+/// Append-only change log. The only table /sync/pull reads from.
+model SyncChange {
+  id         String   @id @default(uuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  seq        Int
+  entityType String
+  entityId   String
+  operation  String // CREATE | UPDATE | DELETE
+  version    Int
+  payload    Json?
+  createdAt  DateTime @default(now())
+
+  @@unique([userId, seq])
+  @@index([userId, entityType])
+  @@map("sync_changes")
+}
+
+/// Keyed by the client-generated mutationId so a retried push is replayed
+/// from the stored result instead of re-executed — true idempotency.
+model SyncMutationLog {
+  mutationId      String   @id
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  entityType      String
+  entityId        String
+  status          String // APPLIED | CONFLICT | REJECTED
+  resultSnapshot  Json?
+  createdAt       DateTime @default(now())
+
+  @@index([userId])
+  @@map("sync_mutation_logs")
+}
+
+/// Lightweight device registry for /sync/status and bootstrap tracking.
+model SyncDevice {
+  id         String   @id
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lastSeenAt DateTime @default(now())
+  createdAt  DateTime @default(now())
+
+  @@index([userId])
+  @@map("sync_devices")
 }
 
 model RefreshToken {
@@ -99,9 +161,9 @@ model Settings {
 }
 
 model Habit {
-  id           String   @id @default(uuid())
+  id           String    @id @default(uuid())
   userId       String
-  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   name         String
   description  String?
   category     String
@@ -109,32 +171,39 @@ model Habit {
   color        String
   plantType    String
   frequency    String
-  weekdays     Int[]    @default([])
+  weekdays     Int[]     @default([])
   targetType   String
   targetValue  Float?
   targetUnit   String?
   polarity     String
   reminderTime String?
-  archived     Boolean  @default(false)
-  sortOrder    Int      @default(0)
-  createdAt    DateTime @default(now())
+  archived     Boolean   @default(false)
+  sortOrder    Int       @default(0)
+  createdAt    DateTime  @default(now())
+  // --- Phase 8 sync metadata (additive) ---
+  version      Int       @default(1)
+  deletedAt    DateTime?
 
   completions HabitCompletion[]
 
   @@index([userId])
+  @@index([userId, deletedAt])
   @@map("habits")
 }
 
 model HabitCompletion {
-  id          String   @id @default(uuid())
+  id          String    @id @default(uuid())
   userId      String
-  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   habitId     String
-  habit       Habit    @relation(fields: [habitId], references: [id], onDelete: Cascade)
+  habit       Habit     @relation(fields: [habitId], references: [id], onDelete: Cascade)
   date        String
-  value       Float    @default(1)
-  completedAt DateTime @default(now())
-  xpAwarded   Int      @default(0)
+  value       Float     @default(1)
+  completedAt DateTime  @default(now())
+  xpAwarded   Int       @default(0)
+  // --- Phase 8 sync metadata (additive) ---
+  version     Int       @default(1)
+  deletedAt   DateTime?
 
   @@unique([habitId, date])
   @@index([userId, date])
@@ -163,34 +232,42 @@ model Task {
   priorityForDate String?
   sortOrder       Int       @default(0)
   createdAt       DateTime  @default(now())
+  // --- Phase 8 sync metadata (additive) ---
+  version         Int       @default(1)
+  deletedAt       DateTime?
 
   @@index([userId])
   @@index([userId, scheduledDate])
+  @@index([userId, deletedAt])
   @@map("tasks")
 }
 
 model Goal {
-  id             String   @id @default(uuid())
+  id             String    @id @default(uuid())
   userId         String
-  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   title          String
   description    String?
   category       String
   timeframe      String
   year           Int
   targetValue    Float
-  currentValue   Float    @default(0)
+  currentValue   Float     @default(0)
   unit           String
   startDate      String
   deadline       String
-  priority       String   @default("medium")
-  milestones     Json     @default("[]")
-  linkedHabitIds String[] @default([])
+  priority       String    @default("medium")
+  milestones     Json      @default("[]")
+  linkedHabitIds String[]  @default([])
   notes          String?
-  archived       Boolean  @default(false)
-  createdAt      DateTime @default(now())
+  archived       Boolean   @default(false)
+  createdAt      DateTime  @default(now())
+  // --- Phase 8 sync metadata (additive) ---
+  version        Int       @default(1)
+  deletedAt      DateTime?
 
   @@index([userId])
+  @@index([userId, deletedAt])
   @@map("goals")
 }
 
@@ -440,19 +517,23 @@ model Note {
 }
 
 model Project {
-  id           String   @id @default(uuid())
+  id           String    @id @default(uuid())
   userId       String
-  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   title        String
   description  String?
   color        String
-  status       String   @default("planning")
+  status       String    @default("planning")
   linkedGoalId String?
-  tasks        Json     @default("[]")
+  tasks        Json      @default("[]")
   deadline     String?
-  createdAt    DateTime @default(now())
+  createdAt    DateTime  @default(now())
+  // --- Phase 8 sync metadata (additive) ---
+  version      Int       @default(1)
+  deletedAt    DateTime?
 
   @@index([userId])
+  @@index([userId, deletedAt])
   @@map("projects")
 }
 

@@ -44,6 +44,9 @@ export interface Habit {
   archived: boolean
   createdAt: string
   sortOrder: number
+  // --- Phase 8 sync metadata (optional: absent on rows never synced) ---
+  version?: number
+  deletedAt?: string
 }
 
 export interface HabitCompletion {
@@ -54,6 +57,9 @@ export interface HabitCompletion {
   value: number // 1 for boolean habits, actual count for numeric/time
   completedAt: string // ISO timestamp
   xpAwarded: number
+  // --- Phase 8 sync metadata (optional: absent on rows never synced) ---
+  version?: number
+  deletedAt?: string
 }
 
 export interface Task {
@@ -77,6 +83,9 @@ export interface Task {
   priorityForDate?: string // set when this task is pinned as one of today's top-3 priorities
   createdAt: string
   sortOrder: number
+  // --- Phase 8 sync metadata (optional: absent on rows never synced) ---
+  version?: number
+  deletedAt?: string
 }
 
 export type GoalCategory =
@@ -119,6 +128,9 @@ export interface Goal {
   notes?: string
   archived: boolean
   createdAt: string
+  // --- Phase 8 sync metadata (optional: absent on rows never synced) ---
+  version?: number
+  deletedAt?: string
 }
 
 export type MoodLevel = 1 | 2 | 3 | 4 | 5
@@ -372,6 +384,9 @@ export interface Project {
   tasks: ProjectTask[]
   deadline?: string
   createdAt: string
+  // --- Phase 8 sync metadata (optional: absent on rows never synced) ---
+  version?: number
+  deletedAt?: string
 }
 
 export interface Note {
@@ -443,4 +458,59 @@ export interface AppSettings {
   widgetSizes: Record<string, 'normal' | 'wide'>
   widgetColors: Record<string, string>
   aiConsent: boolean
+}
+
+// ---------------------------------------------------------------------------
+// Phase 8 — cloud sync engine local storage
+// ---------------------------------------------------------------------------
+
+export type SyncEntityType = 'habit' | 'habitCompletion' | 'task' | 'goal' | 'project'
+export type SyncOperation = 'CREATE' | 'UPDATE' | 'DELETE' | 'UPSERT'
+export type SyncQueueStatus = 'PENDING' | 'PROCESSING' | 'FAILED' | 'CONFLICT'
+
+export interface SyncQueueItem {
+  mutationId: string // primary key — also the idempotency key sent to the server
+  userId: string
+  deviceId: string
+  entityType: SyncEntityType
+  entityId: string
+  operation: SyncOperation
+  payload: Record<string, unknown>
+  baseVersion?: number
+  status: SyncQueueStatus
+  retryCount: number
+  nextRetryAt?: string // ISO — do not attempt again before this time
+  createdAt: string
+  updatedAt: string
+  lastError?: string
+  dependencyId?: string // another mutationId that must be applied first (same-batch ordering)
+  leaseExpiresAt?: string // set while a sync cycle is actively uploading this item
+}
+
+export interface SyncMetadataRow {
+  userId: string // primary key — one row per account on this device
+  deviceId: string
+  lastCursor: number
+  lastSuccessfulSyncAt?: string
+  lastAttemptAt?: string
+  bootstrapCompleted: boolean
+  bootstrapCursorHint?: number // in-progress bootstrap's pinned snapshot cursor, if resuming
+  bootstrapNextEntityType?: string
+  bootstrapNextSkip?: number
+  schemaVersion: number
+  leaseOwner?: string // a random id identifying which tab currently holds the sync lock
+  leaseExpiresAt?: string
+}
+
+export interface SyncConflictRow {
+  conflictId: string
+  userId: string
+  entityType: SyncEntityType
+  entityId: string
+  localVersion?: number
+  serverVersion: number
+  localData: Record<string, unknown>
+  serverData: Record<string, unknown>
+  createdAt: string
+  resolutionStatus: 'PENDING' | 'KEPT_LOCAL' | 'KEPT_SERVER'
 }

@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Cloud, CloudOff, LogOut, Download } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Cloud, CloudOff, LogOut, Download, RefreshCw, AlertTriangle, CheckCircle2, WifiOff } from 'lucide-react'
 import { Card } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { Modal } from '@/components/ui/Modal'
@@ -14,6 +14,11 @@ import { summarizeGuestData, uploadGuestData, reownLocalData, type GuestDataSumm
 import { exportBackup } from '@/lib/actions/backupActions'
 import { createGuestUser } from '@/lib/db/seed'
 import { todayKey } from '@/lib/utils/dates'
+import { useSyncStore, syncNow } from '@/lib/sync/syncManager'
+import { retryAllFailed } from '@/lib/sync/syncQueue'
+import { listPendingConflicts, resolveKeepLocal, resolveKeepServer } from '@/lib/sync/syncConflicts'
+import { getDeviceId } from '@/lib/sync/deviceId'
+import type { SyncConflictRow } from '@/lib/db/types'
 
 type AuthMode = 'login' | 'register'
 
@@ -87,11 +92,14 @@ export function AccountSection() {
         </div>
 
         {isAuthenticated ? (
-          <div className="flex items-center justify-between mt-3">
-            <p className="text-[12.5px]" style={{ color: 'var(--color-text-secondary)' }}>{email}</p>
-            <Button variant="secondary" size="sm" onClick={handleLogout} disabled={loggingOut}>
-              <LogOut className="h-3.5 w-3.5" /> Log out
-            </Button>
+          <div className="mt-3">
+            <div className="flex items-center justify-between">
+              <p className="text-[12.5px]" style={{ color: 'var(--color-text-secondary)' }}>{email}</p>
+              <Button variant="secondary" size="sm" onClick={handleLogout} disabled={loggingOut}>
+                <LogOut className="h-3.5 w-3.5" /> Log out
+              </Button>
+            </div>
+            <CloudSyncPanel />
           </div>
         ) : (
           <div className="mt-3">
@@ -115,6 +123,165 @@ export function AccountSection() {
         />
       )}
     </>
+  )
+}
+
+function relativeTime(iso: string): string {
+  const diffMs = Date.now() - new Date(iso).getTime()
+  const mins = Math.round(diffMs / 60_000)
+  if (mins < 1) return 'just now'
+  if (mins < 60) return `${mins} minute${mins === 1 ? '' : 's'} ago`
+  const hours = Math.round(mins / 60)
+  if (hours < 24) return `${hours} hour${hours === 1 ? '' : 's'} ago`
+  const days = Math.round(hours / 24)
+  return `${days} day${days === 1 ? '' : 's'} ago`
+}
+
+const STATUS_LABEL: Record<string, string> = {
+  idle: 'Synced',
+  syncing: 'Syncing…',
+  offline: 'Offline',
+  error: 'Sync failed',
+  'signed-out': 'Signed out',
+  conflict: 'Conflict detected',
+}
+
+function CloudSyncPanel() {
+  const status = useSyncStore((s) => s.status)
+  const lastSyncAt = useSyncStore((s) => s.lastSyncAt)
+  const pendingCount = useSyncStore((s) => s.pendingCount)
+  const failedCount = useSyncStore((s) => s.failedCount)
+  const conflictCount = useSyncStore((s) => s.conflictCount)
+  const userId = useSessionStore((s) => s.userId)
+  const pushToast = useUiStore((s) => s.pushToast)
+  const [syncing, setSyncing] = useState(false)
+  const [conflictsOpen, setConflictsOpen] = useState(false)
+
+  // Never claim "Synced" while something is actually pending/unresolved.
+  const effectiveStatus = pendingCount > 0 && status === 'idle' ? 'syncing' : status
+
+  async function handleSyncNow() {
+    setSyncing(true)
+    try {
+      await syncNow()
+    } finally {
+      setSyncing(false)
+    }
+  }
+
+  async function handleRetryFailed() {
+    if (!userId) return
+    const count = await retryAllFailed(userId)
+    if (count > 0) {
+      pushToast({ message: `Retrying ${count} failed change${count === 1 ? '' : 's'}…`, variant: 'info' })
+      void syncNow()
+    }
+  }
+
+  const icon =
+    effectiveStatus === 'syncing' ? (
+      <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+    ) : effectiveStatus === 'offline' ? (
+      <WifiOff className="h-3.5 w-3.5" />
+    ) : effectiveStatus === 'error' || effectiveStatus === 'conflict' ? (
+      <AlertTriangle className="h-3.5 w-3.5" style={{ color: 'var(--color-danger)' }} />
+    ) : (
+      <CheckCircle2 className="h-3.5 w-3.5" style={{ color: 'var(--color-primary)' }} />
+    )
+
+  return (
+    <div className="mt-4 pt-4 border-t" style={{ borderColor: 'var(--color-border)' }}>
+      <div className="flex items-center justify-between text-[12.5px] mb-2">
+        <span className="flex items-center gap-1.5">
+          {icon} {STATUS_LABEL[effectiveStatus] ?? effectiveStatus}
+        </span>
+        {lastSyncAt && <span style={{ color: 'var(--color-text-secondary)' }}>Last synced {relativeTime(lastSyncAt)}</span>}
+      </div>
+
+      <div className="grid grid-cols-2 gap-2 text-[11.5px] mb-3" style={{ color: 'var(--color-text-secondary)' }}>
+        <span>Pending changes: {pendingCount}</span>
+        <span>Failed operations: {failedCount}</span>
+      </div>
+
+      <div className="flex flex-wrap gap-2">
+        <Button variant="secondary" size="sm" onClick={handleSyncNow} disabled={syncing}>
+          <RefreshCw className="h-3.5 w-3.5" /> Sync now
+        </Button>
+        {failedCount > 0 && (
+          <Button variant="secondary" size="sm" onClick={handleRetryFailed}>
+            Retry failed changes
+          </Button>
+        )}
+        {conflictCount > 0 && (
+          <Button variant="danger" size="sm" onClick={() => setConflictsOpen(true)}>
+            Resolve {conflictCount} conflict{conflictCount === 1 ? '' : 's'}
+          </Button>
+        )}
+      </div>
+
+      {conflictsOpen && <ConflictsModal onClose={() => setConflictsOpen(false)} />}
+    </div>
+  )
+}
+
+function ConflictsModal({ onClose }: { onClose: () => void }) {
+  const userId = useSessionStore((s) => s.userId)
+  const pushToast = useUiStore((s) => s.pushToast)
+  const [conflicts, setConflicts] = useState<SyncConflictRow[]>([])
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    if (!userId) return
+    listPendingConflicts(userId).then((rows) => {
+      setConflicts(rows)
+      setLoading(false)
+    })
+  }, [userId])
+
+  async function handleResolve(conflict: SyncConflictRow, choice: 'local' | 'server') {
+    if (choice === 'local') await resolveKeepLocal(conflict, getDeviceId())
+    else await resolveKeepServer(conflict)
+    setConflicts((prev) => prev.filter((c) => c.conflictId !== conflict.conflictId))
+    pushToast({ message: 'Conflict resolved', variant: 'success' })
+    void syncNow()
+  }
+
+  const fieldLabel = (data: Record<string, unknown>) => (data.name as string) ?? (data.title as string) ?? ''
+
+  return (
+    <Modal open onClose={onClose} title="Resolve sync conflicts">
+      {loading ? (
+        <p className="text-[12.5px]" style={{ color: 'var(--color-text-secondary)' }}>Loading…</p>
+      ) : conflicts.length === 0 ? (
+        <p className="text-[12.5px]" style={{ color: 'var(--color-text-secondary)' }}>No conflicts remaining.</p>
+      ) : (
+        <div className="space-y-4">
+          {conflicts.map((c) => (
+            <div key={c.conflictId} className="rounded-lg border p-3" style={{ borderColor: 'var(--color-border)' }}>
+              <p className="text-[12.5px] mb-2 capitalize">{c.entityType} edited on two devices</p>
+              <div className="grid grid-cols-2 gap-2 text-[12px] mb-3">
+                <div className="rounded-lg p-2" style={{ background: 'var(--color-bg-secondary)' }}>
+                  <p className="mb-1" style={{ color: 'var(--color-text-secondary)' }}>This device</p>
+                  <p>{fieldLabel(c.localData) || '(no title field)'}</p>
+                </div>
+                <div className="rounded-lg p-2" style={{ background: 'var(--color-bg-secondary)' }}>
+                  <p className="mb-1" style={{ color: 'var(--color-text-secondary)' }}>Cloud</p>
+                  <p>{fieldLabel(c.serverData) || '(no title field)'}</p>
+                </div>
+              </div>
+              <div className="flex gap-2">
+                <Button variant="secondary" size="sm" className="flex-1" onClick={() => handleResolve(c, 'local')}>
+                  Keep this device
+                </Button>
+                <Button variant="secondary" size="sm" className="flex-1" onClick={() => handleResolve(c, 'server')}>
+                  Use cloud version
+                </Button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </Modal>
   )
 }
 

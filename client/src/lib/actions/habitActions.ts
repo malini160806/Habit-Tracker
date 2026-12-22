@@ -2,9 +2,18 @@ import { db } from '../db/db'
 import { createId } from '../utils/id'
 import { awardXp, revokeXp, XP_REWARDS } from '../xp'
 import { todayKey, daysAgoKey } from '../utils/dates'
+import { enqueueMutation } from '../sync/syncQueue'
+import { getDeviceId } from '../sync/deviceId'
+import { requestSync } from '../sync/syncManager'
 import type { Habit, HabitCompletion } from '../db/types'
 
 export type CreateHabitInput = Omit<Habit, 'id' | 'createdAt' | 'archived' | 'sortOrder'>
+
+/** Guest-local ids are prefixed `guest-` (see lib/db/seed.ts) — only authenticated
+ *  (non-guest) accounts' mutations are queued for cloud sync. */
+function isSyncable(userId: string): boolean {
+  return !userId.startsWith('guest-')
+}
 
 export async function createHabit(input: CreateHabitInput): Promise<Habit> {
   const count = await db.habits.where('userId').equals(input.userId).count()
@@ -14,22 +23,80 @@ export async function createHabit(input: CreateHabitInput): Promise<Habit> {
     archived: false,
     createdAt: new Date().toISOString(),
     sortOrder: count,
+    version: 1,
   }
-  await db.habits.add(habit)
+
+  if (isSyncable(input.userId)) {
+    await db.transaction('rw', [db.habits, db.syncQueue], async () => {
+      await db.habits.add(habit)
+      await enqueueMutation({
+        userId: input.userId,
+        deviceId: getDeviceId(),
+        entityType: 'habit',
+        entityId: habit.id,
+        operation: 'CREATE',
+        payload: habit as unknown as Record<string, unknown>,
+      })
+    })
+    requestSync('habit-create')
+  } else {
+    await db.habits.add(habit)
+  }
   return habit
 }
 
 export async function updateHabit(id: string, patch: Partial<Habit>): Promise<void> {
-  await db.habits.update(id, patch)
+  const existing = await db.habits.get(id)
+  if (!existing) return
+  const baseVersion = existing.version ?? 1
+
+  if (isSyncable(existing.userId)) {
+    await db.transaction('rw', [db.habits, db.syncQueue], async () => {
+      await db.habits.update(id, { ...patch, version: baseVersion + 1 })
+      await enqueueMutation({
+        userId: existing.userId,
+        deviceId: getDeviceId(),
+        entityType: 'habit',
+        entityId: id,
+        operation: 'UPDATE',
+        payload: patch,
+        baseVersion,
+      })
+    })
+    requestSync('habit-update')
+  } else {
+    await db.habits.update(id, patch)
+  }
 }
 
 export async function archiveHabit(id: string, archived = true): Promise<void> {
-  await db.habits.update(id, { archived })
+  await updateHabit(id, { archived })
 }
 
 export async function deleteHabit(id: string): Promise<void> {
-  await db.habits.delete(id)
-  await db.habitCompletions.where('habitId').equals(id).delete()
+  const existing = await db.habits.get(id)
+  if (!existing) return
+  const baseVersion = existing.version ?? 1
+
+  if (isSyncable(existing.userId)) {
+    await db.transaction('rw', [db.habits, db.habitCompletions, db.syncQueue], async () => {
+      await db.habits.delete(id)
+      await db.habitCompletions.where('habitId').equals(id).delete()
+      await enqueueMutation({
+        userId: existing.userId,
+        deviceId: getDeviceId(),
+        entityType: 'habit',
+        entityId: id,
+        operation: 'DELETE',
+        payload: {},
+        baseVersion,
+      })
+    })
+    requestSync('habit-delete')
+  } else {
+    await db.habits.delete(id)
+    await db.habitCompletions.where('habitId').equals(id).delete()
+  }
 }
 
 export function isHabitDueOn(habit: Habit, date: Date): boolean {
@@ -56,9 +123,27 @@ interface ToggleResult {
  */
 export async function toggleHabitCompletion(habit: Habit, date = todayKey(), value = 1): Promise<ToggleResult> {
   const existing = await db.habitCompletions.where({ habitId: habit.id, date }).first()
+  const syncable = isSyncable(habit.userId)
 
   if (existing) {
-    await db.habitCompletions.delete(existing.id)
+    const baseVersion = existing.version ?? 1
+    if (syncable) {
+      await db.transaction('rw', [db.habitCompletions, db.syncQueue], async () => {
+        await db.habitCompletions.delete(existing.id)
+        await enqueueMutation({
+          userId: habit.userId,
+          deviceId: getDeviceId(),
+          entityType: 'habitCompletion',
+          entityId: existing.id,
+          operation: 'DELETE',
+          payload: {},
+          baseVersion,
+        })
+      })
+      requestSync('habit-uncomplete')
+    } else {
+      await db.habitCompletions.delete(existing.id)
+    }
     await revokeXp(habit.userId, `habit:${habit.id}:${date}`)
     // Un-completing a habit can never leave "all habits complete" true, so claw back that bonus too.
     await revokeXp(habit.userId, `all-habits:${habit.userId}:${date}`)
@@ -73,8 +158,25 @@ export async function toggleHabitCompletion(habit: Habit, date = todayKey(), val
     value: habit.targetType === 'boolean' ? 1 : value,
     completedAt: new Date().toISOString(),
     xpAwarded: XP_REWARDS.habit,
+    version: 1,
   }
-  await db.habitCompletions.add(completion)
+
+  if (syncable) {
+    await db.transaction('rw', [db.habitCompletions, db.syncQueue], async () => {
+      await db.habitCompletions.add(completion)
+      await enqueueMutation({
+        userId: habit.userId,
+        deviceId: getDeviceId(),
+        entityType: 'habitCompletion',
+        entityId: completion.id,
+        operation: 'CREATE',
+        payload: { habitId: completion.habitId, date: completion.date, value: completion.value, completedAt: completion.completedAt },
+      })
+    })
+    requestSync('habit-complete')
+  } else {
+    await db.habitCompletions.add(completion)
+  }
 
   const result = await awardXp(habit.userId, XP_REWARDS.habit, `Completed habit: ${habit.name}`, 'habit', `habit:${habit.id}:${date}`)
 

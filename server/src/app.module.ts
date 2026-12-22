@@ -10,6 +10,9 @@ import { AuthModule } from './auth/auth.module.js';
 import { UsersModule } from './users/users.module.js';
 import { HabitsModule } from './habits/habits.module.js';
 import { TasksModule } from './tasks/tasks.module.js';
+import { GoalsModule } from './goals/goals.module.js';
+import { ProjectsModule } from './projects/projects.module.js';
+import { SyncModule } from './sync/sync.module.js';
 
 @Module({
   imports: [
@@ -21,6 +24,9 @@ import { TasksModule } from './tasks/tasks.module.js';
     UsersModule,
     HabitsModule,
     TasksModule,
+    GoalsModule,
+    ProjectsModule,
+    SyncModule,
   ],
   controllers: [AppController],
   providers: [AppService, { provide: APP_GUARD, useClass: ThrottlerGuard }],

@@ -28,6 +28,9 @@ import type {
   Achievement,
   UserProfile,
   AppSettings,
+  SyncQueueItem,
+  SyncMetadataRow,
+  SyncConflictRow,
 } from './types'
 
 export class LifeOsDatabase extends Dexie {
@@ -59,6 +62,9 @@ export class LifeOsDatabase extends Dexie {
   achievements!: EntityTable<Achievement, 'id'>
   userProfiles!: EntityTable<UserProfile, 'id'>
   appSettings!: EntityTable<AppSettings, 'id'>
+  syncQueue!: EntityTable<SyncQueueItem, 'mutationId'>
+  syncMetadata!: EntityTable<SyncMetadataRow, 'userId'>
+  syncConflicts!: EntityTable<SyncConflictRow, 'conflictId'>
 
   constructor() {
     super('lifeos2027')
@@ -104,6 +110,14 @@ export class LifeOsDatabase extends Dexie {
       exerciseLogs: 'id, userId, date, [userId+date]',
       wellnessLogs: 'id, userId, date, [userId+date]',
       journalEntries: 'id, userId, date, [userId+date]',
+    })
+
+    // v3: Phase 8 cloud sync engine — new tables only, nothing existing is touched
+    // or migrated. Guest-mode and all pre-existing data are unaffected by this bump.
+    this.version(3).stores({
+      syncQueue: 'mutationId, userId, [userId+status], entityType, entityId, status, nextRetryAt',
+      syncMetadata: 'userId',
+      syncConflicts: 'conflictId, userId, [userId+resolutionStatus], entityType, entityId',
     })
   }
 }

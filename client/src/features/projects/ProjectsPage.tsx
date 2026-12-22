@@ -9,6 +9,7 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { TagListEditor } from '@/components/ui/TagListEditor'
 import { db } from '@/lib/db/db'
 import { createId } from '@/lib/utils/id'
+import { createProject, updateProject, deleteProject } from '@/lib/actions/projectActions'
 import { useCurrentUserId } from '@/lib/hooks/useCurrentUser'
 import { useUiStore } from '@/lib/stores/uiStore'
 import type { Project } from '@/lib/db/types'
@@ -29,19 +30,18 @@ export default function ProjectsPage() {
 
   async function create() {
     if (!userId || !title.trim()) return
-    await db.projects.add({
-      id: createId(), userId, title: title.trim(), description, color: COLORS[projects.length % COLORS.length],
-      status: 'planning', tasks: [], createdAt: new Date().toISOString(),
+    await createProject({
+      userId, title: title.trim(), description, color: COLORS[projects.length % COLORS.length], status: 'planning',
     })
     setTitle(''); setDescription(''); setFormOpen(false)
   }
 
   function confirmDelete(p: Project) {
-    requestConfirm({ title: 'Delete this project?', description: `"${p.title}" will be removed.`, danger: true, confirmLabel: 'Delete', onConfirm: () => db.projects.delete(p.id) })
+    requestConfirm({ title: 'Delete this project?', description: `"${p.title}" will be removed.`, danger: true, confirmLabel: 'Delete', onConfirm: () => deleteProject(p.id) })
   }
 
   async function setStatus(p: Project, status: Project['status']) {
-    await db.projects.update(p.id, { status })
+    await updateProject(p.id, { status })
   }
 
   return (
@@ -104,7 +104,7 @@ export default function ProjectsPage() {
                     <button
                       onClick={async () => {
                         const tasks = detail.tasks.map((x) => (x.id === t.id ? { ...x, done: !x.done } : x))
-                        await db.projects.update(detail.id, { tasks })
+                        await updateProject(detail.id, { tasks })
                         setDetail({ ...detail, tasks })
                       }}
                       className="h-4 w-4 rounded-sm border grid place-items-center shrink-0"
@@ -122,7 +122,7 @@ export default function ProjectsPage() {
                 onChange={async (next) => {
                   if (!next.length) return
                   const tasks = [...detail.tasks, { id: createId(), title: next[next.length - 1], done: false }]
-                  await db.projects.update(detail.id, { tasks })
+                  await updateProject(detail.id, { tasks })
                   setDetail({ ...detail, tasks })
                 }}
               />

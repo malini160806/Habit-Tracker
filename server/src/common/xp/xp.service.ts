@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, type PrismaClient } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { levelForXp } from './xp.constants.js';
 
@@ -8,14 +8,23 @@ export interface AwardXpResult {
   amount: number;
 }
 
+/** Whatever XP needs: either the plain PrismaService or an in-flight $transaction client. */
+export type XpClient = Pick<PrismaClient, 'xpTransaction' | 'user'> | Prisma.TransactionClient;
+
 @Injectable()
 export class XpService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Awards XP exactly once per sourceId — relies on a unique DB constraint to stay race-safe. */
-  async award(userId: string, amount: number, reason: string, sourceType: string, sourceId: string): Promise<AwardXpResult> {
+  /**
+   * Awards XP exactly once per sourceId — relies on a unique DB constraint to stay race-safe.
+   * Callers inside a `$transaction(async (tx) => ...)` MUST pass that `tx` as `client` so the
+   * XP write commits/rolls back atomically with the business write it rewards — passing
+   * `this.prisma` (the default elsewhere) would otherwise commit the XP change independently,
+   * even if the surrounding transaction later rolls back.
+   */
+  async award(client: XpClient, userId: string, amount: number, reason: string, sourceType: string, sourceId: string): Promise<AwardXpResult> {
     try {
-      await this.prisma.xpTransaction.create({
+      await client.xpTransaction.create({
         data: { userId, amount, reason, sourceType, sourceId },
       });
     } catch (err) {
@@ -25,9 +34,9 @@ export class XpService {
       throw err;
     }
 
-    const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
+    const user = await client.user.findUniqueOrThrow({ where: { id: userId } });
     const newXp = user.xp + amount;
-    await this.prisma.user.update({
+    await client.user.update({
       where: { id: userId },
       data: { xp: newXp, level: levelForXp(newXp).level },
     });
@@ -35,13 +44,18 @@ export class XpService {
     return { awarded: true, amount };
   }
 
-  async revoke(userId: string, sourceId: string): Promise<void> {
-    const existing = await this.prisma.xpTransaction.findUnique({ where: { sourceId } });
+  async revoke(client: XpClient, userId: string, sourceId: string): Promise<void> {
+    const existing = await client.xpTransaction.findUnique({ where: { sourceId } });
     if (!existing || existing.userId !== userId) return;
 
-    await this.prisma.xpTransaction.delete({ where: { sourceId } });
-    const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
+    await client.xpTransaction.delete({ where: { sourceId } });
+    const user = await client.user.findUniqueOrThrow({ where: { id: userId } });
     const newXp = Math.max(0, user.xp - existing.amount);
-    await this.prisma.user.update({ where: { id: userId }, data: { xp: newXp, level: levelForXp(newXp).level } });
+    await client.user.update({ where: { id: userId }, data: { xp: newXp, level: levelForXp(newXp).level } });
+  }
+
+  /** Convenience for call sites with no surrounding transaction. */
+  get default(): PrismaService {
+    return this.prisma;
   }
 }
