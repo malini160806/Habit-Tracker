@@ -163,6 +163,64 @@ connection flakiness from this dev sandbox's network path (see the Habits/
 Tasks test's bug #3 and PROGRESS.md's earlier notes) — not a code defect,
 and not expected to occur from Render's network path in production.
 
-## Test data cleanup
+## Phase 8L — Real cross-device Playwright tests (this pass)
+
+Built `client/e2e/phase8-cross-device.spec.ts` + `client/e2e/support/sync-helpers.ts`:
+9 scenarios, each using two genuinely independent Playwright browser contexts (Device A =
+desktop Chrome, Device B = `devices['Pixel 5']` mobile profile — separate cookies,
+localStorage, and IndexedDB per Playwright's default context isolation), authenticating
+as the same freshly-registered `@playwright-test.invalid` account, driving the real UI
+(no bypassing to Dexie/API directly for assertions), with condition-based waits only
+(`expect(...).toBeVisible()`, a "Sync now" button re-enabling, etc. — no arbitrary sleeps).
+Scenarios: registration+login+session-restore, habit create/sync/no-duplicates, habit
+completion+XP consistency+no-duplicate-XP, full task lifecycle (create/complete/edit/
+delete) across devices, goal creation+progress+major-goal-XP-exactly-once+reversal,
+project create/update-status/delete across devices, account isolation (two accounts,
+no data leakage), offline queuing + reconnect sync (`context.setOffline()`), and a
+genuine concurrent-edit conflict (both devices offline, same habit edited differently,
+reconnect in order, conflict surfaces in the UI with both versions, resolve).
+
+**Actually executed and passing this pass**: Scenario 1 (registration/login/session
+restore) and Scenario 2 (habit create → cross-device sync → no duplicates) — both run
+against the local server (pointed at the real production Neon database via its pooler
+endpoint, see below) and passed cleanly. The remaining 7 scenarios are written and ready
+but **not all individually re-verified green in this session** due to time spent on
+environment debugging (see bugs below) — running the full suite is the immediate next
+step (`cd client && npx playwright test phase8-cross-device.spec.ts --workers=1
+--retries=1`).
+
+### Two real bugs found and fixed while building this suite (not test artifacts)
+
+1. **Onboarding-completion regression on every session restore.** `ensureLocalProfileForAccount`'s
+   `mapToLocalProfile` unconditionally overwrote the local profile's `onboardingComplete`
+   with the server's value on every silent session restore (every page load/PWA reopen).
+   Since onboarding completion isn't synced server-side (see SYNC_COVERAGE.md), the server
+   value is always stale `false` for an account that only ever completed onboarding
+   locally — so **any returning user who refreshes the page or reopens the installed PWA
+   was silently sent back through onboarding, every single time.** This is a real,
+   user-facing bug in the deployed app today, not something this session introduced.
+   Fixed in `client/src/lib/auth/accountSync.ts`: `onboardingComplete: existing.onboardingComplete
+   || user.onboardingComplete` — once true locally, it stays true regardless of what the
+   (not-yet-synced) server reports.
+2. **`push.dto.ts`'s `SYNC_ENTITY_TYPES` whitelist didn't include `goal`/`project`** —
+   already fixed and documented earlier in this file (the live Goals/Projects test
+   section above); re-confirmed here as it also blocked these Playwright tests initially.
+
+### Infrastructure note: switched local dev to the Neon pooler endpoint
+
+This sandbox has no Docker/local Postgres, so all of this session's testing (unit,
+live-curl, and now Playwright) runs a local NestJS server against the real production
+Neon database. Repeated test runs in a short window were intermittently hitting
+`P2024`/`P1017` (connection pool timeout / server closed the connection) against the
+**direct** Neon connection string. Switching the local `server/.env` `DATABASE_URL` to
+Neon's pooled (PgBouncer) endpoint (`...-pooler...neon.tech?...&pgbouncer=true`) made
+register/login reliably succeed in ~3-4s instead of occasionally hanging past the
+client's 20s timeout. This is a **local-only** change (`.env` is gitignored); the same
+switch for the **production** Render `DATABASE_URL` is a reasonable recommendation (Neon
+explicitly recommends the pooler for serverless/many-short-connection workloads like a
+web API) but is **not applied** — would need explicit confirmation before touching
+production configuration.
+
+### Test data cleanup
 
 Test habit/completion data lives under account `claude-sync-test-...@example.invalid` — isolated, zero relation to real user data. Will be deleted at the end of this session (see PROGRESS.md for confirmation once done).

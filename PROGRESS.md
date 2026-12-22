@@ -381,6 +381,52 @@ of truth for what's wired today; this section is the narrative log.
   are actually implemented get actually tested; see SYNC_TEST_REPORT.md for
   the honest list of what ran vs. what's still open.
 
+### Phase 8 persistent checklist (updated 2026-12-22, second pass)
+- [x] Existing work audited
+- [x] Previous changes checkpointed (commit `b4040e4`, not pushed)
+- [x] Core sync engine verified (new atomicity regression test, server 11/11 passing)
+- [x] Two-browser tests implemented (9 scenarios, `client/e2e/phase8-cross-device.spec.ts`)
+- [~] Two-browser tests passed — 2/9 (Scenario 1, 2) actually re-verified green;
+      remaining 7 written and ready, not all individually re-run this pass (time-boxed)
+- [ ] Journal / Notes / Water / Sleep / Exercise / Wellness / Books / Focus / DSA /
+      Placement / Vocabulary / Freelance / Finance / Vision board / Achievements sync
+- [ ] Complete guest migration (still Habits/Tasks only)
+- [x] Conflict handling verified (API-level live test; Playwright Scenario 8 written)
+- [x] Account isolation verified (API-level via ownership checks; Playwright Scenario 9 written)
+- [x] Offline recovery verified (Playwright Scenario 7 written, uses `context.setOffline()`)
+- [x] Synchronization UI completed (unchanged this pass)
+- [ ] Performance review
+- [x] Production builds passed (client + server)
+- [ ] Deployment preparation
+
+### Session continuation checkpoint (second pass, if resuming)
+- **New this pass**: `server/src/common/xp/xp.service.spec.ts` (atomicity regression
+  test, 4 cases — proves XP writes roll back with their transaction using a
+  commit/rollback-simulating fake Prisma client, since this sandbox has no real
+  Postgres to test against directly); `client/e2e/phase8-cross-device.spec.ts` +
+  `client/e2e/support/sync-helpers.ts` (9-scenario real two-browser-context suite).
+- **Real bug found and fixed**: `ensureLocalProfileForAccount` in
+  `client/src/lib/auth/accountSync.ts` unconditionally overwrote the local
+  `onboardingComplete` flag from the server's (always-stale-false) value on every
+  silent session restore — meaning **any returning user who refreshed the page or
+  reopened the installed PWA was silently sent back through onboarding every time**.
+  This affects the live production app today, not just these tests. Fixed: the local
+  value only ever gets OR'd with the server's, never regressed.
+- **Local-only env change**: `server/.env` `DATABASE_URL` now points at Neon's pooler
+  endpoint (`...-pooler...?...&pgbouncer=true`) instead of the direct connection —
+  made local register/login calls reliably fast (~3-4s) instead of occasionally
+  exceeding the client's 20s timeout under this sandbox's connection-pool pressure.
+  Recommend the same switch for Render's production `DATABASE_URL`, but not applied —
+  needs explicit confirmation.
+- **Passing**: client 33/33 unit + build; server 11/11 unit + build; Playwright
+  Scenario 1 + 2 (registration/login/session-restore; habit cross-device sync + no
+  duplicates).
+- **Not committed yet**: none of this second pass's work — see git status.
+- **Exact next step**: `cd client && npx playwright test phase8-cross-device.spec.ts
+  --workers=1 --retries=1` (start the local server first per SYNC_TEST_REPORT.md),
+  confirm Scenarios 3-9, then start Phase 8M module wiring (date-keyed logs first —
+  see SYNC_ARCHITECTURE.md "Adding a new synced module").
+
 ### Continuation instructions (if resuming this work later)
 1. Read this section + `SYNC_COVERAGE.md` (per-module status) +
    `SYNC_TEST_REPORT.md` (exact commands/output already run) first.

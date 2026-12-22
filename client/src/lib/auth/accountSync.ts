@@ -61,11 +61,17 @@ export async function ensureLocalProfileForAccount(user: ServerUser): Promise<vo
   await db.appSettings.add(settings)
 }
 
-function mapToLocalProfile(user: ServerUser, _existing: UserProfile): Partial<UserProfile> {
+function mapToLocalProfile(user: ServerUser, existing: UserProfile): Partial<UserProfile> {
   return {
     name: user.name,
     avatarColor: user.avatarColor,
-    onboardingComplete: user.onboardingComplete,
+    // Onboarding completion isn't synced server-side yet (see SYNC_COVERAGE.md), so the
+    // server's `onboardingComplete` is always stale (false) for an account that only
+    // ever completed/skipped it locally. Blindly trusting the server value here would
+    // silently flip a completed local profile back to "needs onboarding" on every
+    // silent session restore (every page load/PWA reopen) — a real bug this fixes:
+    // once true locally, it stays true, regardless of what the server reports.
+    onboardingComplete: existing.onboardingComplete || user.onboardingComplete,
     xp: user.xp,
     level: user.level,
     wakeTime: user.wakeTime ?? undefined,
