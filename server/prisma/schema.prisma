@@ -60,6 +60,8 @@ model User {
   projects            Project[]
   xpTransactions      XpTransaction[]
   achievements        Achievement[]
+  visionBoards        VisionBoard[]
+  visionCards         VisionCard[]
 
   syncCounter      SyncCounter?
   syncChanges      SyncChange[]
@@ -288,60 +290,80 @@ model JournalEntry {
   prompts       Json     @default("{}")
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
+  // --- Phase 8 sync metadata (additive) ---
+  version       Int       @default(1)
+  deletedAt     DateTime?
 
   @@unique([userId, date])
+  @@index([userId, deletedAt])
   @@map("journal_entries")
 }
 
 model WaterLog {
-  id       String   @id @default(uuid())
-  userId   String
-  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  date     String
-  amountMl Int
-  loggedAt DateTime @default(now())
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date      String
+  amountMl  Int
+  loggedAt  DateTime  @default(now())
+  // --- Phase 8 sync metadata (additive) ---
+  version   Int       @default(1)
+  deletedAt DateTime?
 
   @@index([userId, date])
+  @@index([userId, deletedAt])
   @@map("water_logs")
 }
 
 model SleepLog {
-  id              String  @id @default(uuid())
+  id              String    @id @default(uuid())
   userId          String
-  user            User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   date            String
   bedtime         String?
   wakeTime        String?
   durationMinutes Int
   quality         Int?
+  // --- Phase 8 sync metadata (additive) ---
+  version         Int       @default(1)
+  deletedAt       DateTime?
 
   @@unique([userId, date])
+  @@index([userId, deletedAt])
   @@map("sleep_logs")
 }
 
 model ExerciseLog {
-  id              String @id @default(uuid())
+  id              String    @id @default(uuid())
   userId          String
-  user            User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   date            String
   type            String
   durationMinutes Int
+  // --- Phase 8 sync metadata (additive) ---
+  version         Int       @default(1)
+  deletedAt       DateTime?
 
   @@index([userId, date])
+  @@index([userId, deletedAt])
   @@map("exercise_logs")
 }
 
 model WellnessLog {
-  id                String @id @default(uuid())
+  id                String    @id @default(uuid())
   userId            String
-  user              User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   date              String
   screenTimeMinutes Int?
   weightKg          Float?
   energyLevel       Int?
   meditationMinutes Int?
+  // --- Phase 8 sync metadata (additive) ---
+  version           Int       @default(1)
+  deletedAt         DateTime?
 
   @@unique([userId, date])
+  @@index([userId, deletedAt])
   @@map("wellness_logs")
 }
 
@@ -362,8 +384,12 @@ model Book {
   startedAt      DateTime?
   completedAt    DateTime?
   createdAt      DateTime  @default(now())
+  // --- Phase 8 sync metadata (additive) ---
+  version        Int       @default(1)
+  deletedAt      DateTime?
 
   @@index([userId])
+  @@index([userId, deletedAt])
   @@map("books")
 }
 
@@ -379,8 +405,12 @@ model FocusSession {
   linkedTaskId       String?
   pausedAt           DateTime?
   pausedAccumSeconds Int       @default(0)
+  // --- Phase 8 sync metadata (additive) ---
+  version            Int       @default(1)
+  deletedAt          DateTime?
 
   @@index([userId])
+  @@index([userId, deletedAt])
   @@map("focus_sessions")
 }
 
@@ -405,8 +435,12 @@ model DsaProblem {
   lastRevisedAt    DateTime?
   nextRevisionAt   String?
   createdAt        DateTime  @default(now())
+  // --- Phase 8 sync metadata (additive) ---
+  version          Int       @default(1)
+  deletedAt        DateTime?
 
   @@index([userId])
+  @@index([userId, deletedAt])
   @@map("dsa_problems")
 }
 
@@ -425,8 +459,12 @@ model PlacementApplication {
   followUpDate   String?
   notes          String?
   createdAt      DateTime @default(now())
+  // --- Phase 8 sync metadata (additive) ---
+  version        Int       @default(1)
+  deletedAt      DateTime?
 
   @@index([userId])
+  @@index([userId, deletedAt])
   @@map("placement_applications")
 }
 
@@ -443,24 +481,32 @@ model VocabWord {
   lastReviewedAt DateTime?
   nextReviewAt   String?
   masteryLevel   Int       @default(0)
+  // --- Phase 8 sync metadata (additive) ---
+  version        Int       @default(1)
+  deletedAt      DateTime?
 
   @@index([userId])
+  @@index([userId, deletedAt])
   @@map("vocab_words")
 }
 
 model FreelanceClient {
-  id        String   @id @default(uuid())
+  id        String    @id @default(uuid())
   userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   name      String
   company   String?
   email     String?
   notes     String?
-  createdAt DateTime @default(now())
+  createdAt DateTime  @default(now())
+  // --- Phase 8 sync metadata (additive) ---
+  version   Int       @default(1)
+  deletedAt DateTime?
 
   projects FreelanceProject[]
 
   @@index([userId])
+  @@index([userId, deletedAt])
   @@map("freelance_clients")
 }
 
@@ -479,8 +525,12 @@ model FreelanceProject {
   amountPaid   Float           @default(0)
   currency     String          @default("INR")
   createdAt    DateTime        @default(now())
+  // --- Phase 8 sync metadata (additive) ---
+  version      Int             @default(1)
+  deletedAt    DateTime?
 
   @@index([userId])
+  @@index([userId, deletedAt])
   @@map("freelance_projects")
 }
 
@@ -496,9 +546,61 @@ model FinanceTransaction {
   date               String
   recurring          Boolean @default(false)
   recurrenceInterval String?
+  // --- Phase 8 sync metadata (additive) ---
+  version            Int       @default(1)
+  deletedAt          DateTime?
 
   @@index([userId, date])
+  @@index([userId, deletedAt])
   @@map("finance_transactions")
+}
+
+model VisionBoard {
+  id         String    @id @default(uuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name       String
+  background String
+  createdAt  DateTime  @default(now())
+  // --- Phase 8 sync metadata (additive) ---
+  version    Int       @default(1)
+  deletedAt  DateTime?
+
+  cards VisionCard[]
+
+  @@index([userId])
+  @@index([userId, deletedAt])
+  @@map("vision_boards")
+}
+
+model VisionCard {
+  id           String       @id @default(uuid())
+  userId       String
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  boardId      String
+  board        VisionBoard  @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  type         String
+  // Text/quote cards store their real text here. Image cards store NULL here — the
+  // base64 data URL stays client-local only (see SYNC_COVERAGE.md "Attachments" audit:
+  // no object storage exists yet, so a multi-MB blob never reaches Postgres). An image
+  // card's position/size/rotation/goal-link still sync; only the picture itself doesn't.
+  content      String?
+  x            Float
+  y            Float
+  width        Float
+  height       Float
+  rotation     Float        @default(0)
+  color        String?
+  linkedGoalId String?
+  createdAt    DateTime     @default(now())
+  // --- Phase 8 sync metadata (additive) ---
+  version      Int       @default(1)
+  deletedAt    DateTime?
+
+  @@index([userId])
+  @@index([boardId])
+  @@index([userId, deletedAt])
+  @@map("vision_cards")
 }
 
 model Note {
@@ -511,8 +613,12 @@ model Note {
   pinned    Boolean  @default(false)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+  // --- Phase 8 sync metadata (additive) ---
+  version   Int       @default(1)
+  deletedAt DateTime?
 
   @@index([userId])
+  @@index([userId, deletedAt])
   @@map("notes")
 }
 

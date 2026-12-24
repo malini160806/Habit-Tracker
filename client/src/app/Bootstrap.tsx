@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useSessionStore } from '@/lib/stores/sessionStore'
 import { createGuestUser } from '@/lib/db/seed'
 import { db } from '@/lib/db/db'
@@ -24,8 +24,23 @@ export function Bootstrap({ children }: { children: ReactNode }) {
 
   // Drive the sync manager from auth state: syncing only ever runs for an
   // authenticated (non-guest) account, never for guests, never while signed out.
+  const didInitialSyncRef = useRef(false)
   useEffect(() => {
     setActiveUser(isAuthenticated ? userId : null)
+    // Skip the very first (mount-time) auto-sync. isAuthenticated/userId here come from
+    // persisted storage and restore synchronously on every page load, but the in-memory
+    // access token does NOT (by design — see client.ts) and is only restored by the
+    // restoreSession() effect below. Firing a sync immediately would race that effect's
+    // own /auth/refresh call: refresh tokens rotate and are single-use, so two
+    // independent concurrent refresh attempts always make the loser fail with "refresh
+    // token no longer valid" — which Bootstrap then misreads as a genuinely expired
+    // session (see onAuthExpired) even though the account is fine. The restoreSession
+    // effect triggers this page load's first sync itself once the token is settled;
+    // this effect still auto-syncs on every later auth change (e.g. a fresh login).
+    if (!didInitialSyncRef.current) {
+      didInitialSyncRef.current = true
+      return
+    }
     if (isAuthenticated && userId) void syncNow()
   }, [isAuthenticated, userId])
 
@@ -60,9 +75,16 @@ export function Bootstrap({ children }: { children: ReactNode }) {
     if (!apiEnabled || !ready) return
     let cancelled = false
     restoreSession().then(async (user) => {
-      if (cancelled || !user) return
-      await ensureLocalProfileForAccount(user)
-      setAuthenticated(user.id, user.email)
+      if (cancelled) return
+      if (user) {
+        await ensureLocalProfileForAccount(user)
+        setAuthenticated(user.id, user.email)
+      }
+      // The in-memory access token state is now settled for this page load (restored
+      // on success, or confirmed absent on failure) — safe to run this load's first
+      // sync without racing another refresh attempt. No-ops via canSync() if the
+      // account turned out not to be authenticated after all.
+      if (useSessionStore.getState().isAuthenticated) void syncNow()
     })
     return () => {
       cancelled = true

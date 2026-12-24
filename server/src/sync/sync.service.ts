@@ -6,7 +6,25 @@ import { createTaskHandler } from './handlers/task.handler.js';
 import { createHabitCompletionHandler } from './handlers/habit-completion.handler.js';
 import { createGoalHandler } from './handlers/goal.handler.js';
 import { projectHandler } from './handlers/project.handler.js';
+import { createJournalHandler } from './handlers/journal.handler.js';
+import { noteHandler } from './handlers/note.handler.js';
+import { createBookHandler } from './handlers/book.handler.js';
+import { vocabWordHandler } from './handlers/vocab-word.handler.js';
+import { createWaterLogHandler } from './handlers/water-log.handler.js';
+import { sleepLogHandler } from './handlers/sleep-log.handler.js';
+import { createExerciseLogHandler } from './handlers/exercise-log.handler.js';
+import { wellnessLogHandler } from './handlers/wellness-log.handler.js';
+import { createFocusSessionHandler } from './handlers/focus-session.handler.js';
+import { dsaProblemHandler } from './handlers/dsa-problem.handler.js';
+import { placementApplicationHandler } from './handlers/placement-application.handler.js';
+import { freelanceClientHandler } from './handlers/freelance-client.handler.js';
+import { freelanceProjectHandler } from './handlers/freelance-project.handler.js';
+import { financeTransactionHandler } from './handlers/finance-transaction.handler.js';
+import { achievementHandler } from './handlers/achievement.handler.js';
+import { visionBoardHandler } from './handlers/vision-board.handler.js';
+import { visionCardHandler } from './handlers/vision-card.handler.js';
 import { SyncChangeService } from './sync-change.service.js';
+import { AchievementsService } from '../achievements/achievements.service.js';
 import type { SyncEntityHandler } from './interfaces/sync.interfaces.js';
 import type { PushMutationDto, PushRequestDto } from './dto/push.dto.js';
 
@@ -38,6 +56,7 @@ export class SyncService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly syncChange: SyncChangeService,
+    private readonly achievements: AchievementsService,
     xp: XpService,
   ) {
     this.handlers = {
@@ -46,6 +65,23 @@ export class SyncService {
       habitCompletion: createHabitCompletionHandler(xp),
       goal: createGoalHandler(xp),
       project: projectHandler,
+      journalEntry: createJournalHandler(xp),
+      note: noteHandler,
+      book: createBookHandler(xp),
+      vocabWord: vocabWordHandler,
+      waterLog: createWaterLogHandler(xp),
+      sleepLog: sleepLogHandler,
+      exerciseLog: createExerciseLogHandler(xp),
+      wellnessLog: wellnessLogHandler,
+      focusSession: createFocusSessionHandler(xp),
+      dsaProblem: dsaProblemHandler,
+      placementApplication: placementApplicationHandler,
+      freelanceClient: freelanceClientHandler,
+      freelanceProject: freelanceProjectHandler,
+      financeTransaction: financeTransactionHandler,
+      achievement: achievementHandler,
+      visionBoard: visionBoardHandler,
+      visionCard: visionCardHandler,
     };
   }
 
@@ -146,6 +182,14 @@ export class SyncService {
         applied.version,
         applied.snapshot,
       );
+
+      // Re-evaluate achievement unlocks after any accepted mutation, atomically with it
+      // (same transaction — an achievement unlocked here rolls back if anything later
+      // in this same push batch fails, since the whole push isn't one transaction, but
+      // this one mutation's effects, unlock included, commit or roll back together).
+      if (m.entityType !== 'achievement') {
+        await this.achievements.evaluateAndUnlock(tx as any, userId);
+      }
 
       const value: AcceptedResult = { mutationId: m.mutationId, entityId: applied.entityId, version: applied.version, seq };
       await tx.syncMutationLog.create({

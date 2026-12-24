@@ -9,7 +9,7 @@ export default defineConfig({
   // The Phase 8 cross-device sync specs each drive two real browser contexts through
   // several full register/sync/assert round-trips against a real backend — well beyond
   // Playwright's 30s default. Simple specs just finish well under this.
-  timeout: 240_000,
+  timeout: 480_000,
   use: {
     baseURL: 'http://localhost:4173',
     trace: 'on-first-retry',

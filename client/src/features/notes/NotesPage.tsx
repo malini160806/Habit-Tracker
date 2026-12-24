@@ -7,7 +7,7 @@ import { Input, Textarea } from '@/components/ui/Field'
 import { Modal } from '@/components/ui/Modal'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { db } from '@/lib/db/db'
-import { createId } from '@/lib/utils/id'
+import { createNote, updateNote, toggleNotePin, deleteNote } from '@/lib/actions/notesActions'
 import { useCurrentUserId } from '@/lib/hooks/useCurrentUser'
 import type { Note } from '@/lib/db/types'
 
@@ -33,11 +33,10 @@ export default function NotesPage() {
 
   async function save() {
     if (!userId || !title.trim()) return
-    const now = new Date().toISOString()
     if (editing) {
-      await db.notes.update(editing.id, { title, content, updatedAt: now })
+      await updateNote(editing.id, { title, content })
     } else {
-      await db.notes.add({ id: createId(), userId, title, content, tags: [], pinned: false, createdAt: now, updatedAt: now })
+      await createNote({ userId, title, content })
     }
     setFormOpen(false)
   }
@@ -63,10 +62,10 @@ export default function NotesPage() {
               <div className="flex items-start justify-between mb-1.5">
                 <p className="text-[13.5px] font-medium truncate">{n.title}</p>
                 <div className="flex items-center gap-1 shrink-0">
-                  <button onClick={(e) => { e.stopPropagation(); db.notes.update(n.id, { pinned: !n.pinned }) }}>
+                  <button onClick={(e) => { e.stopPropagation(); toggleNotePin(n) }}>
                     <Pin className="h-3.5 w-3.5" style={{ color: n.pinned ? 'var(--color-secondary)' : 'var(--color-text-secondary)' }} />
                   </button>
-                  <button onClick={(e) => { e.stopPropagation(); db.notes.delete(n.id) }}><Trash2 className="h-3.5 w-3.5" style={{ color: 'var(--color-danger)' }} /></button>
+                  <button onClick={(e) => { e.stopPropagation(); deleteNote(n.id) }}><Trash2 className="h-3.5 w-3.5" style={{ color: 'var(--color-danger)' }} /></button>
                 </div>
               </div>
               <p className="text-[12px] line-clamp-3" style={{ color: 'var(--color-text-secondary)' }}>{n.content || 'No content'}</p>

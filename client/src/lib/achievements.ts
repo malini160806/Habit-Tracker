@@ -90,7 +90,18 @@ export async function computeUserStats(userId: string): Promise<UserStats> {
   }
 }
 
+/**
+ * For a synced (non-guest) account, achievements are server-authoritative and
+ * pull-only (see SYNC_ARCHITECTURE.md / SYNC_COVERAGE.md) — the server evaluates the
+ * same rule catalog inside the sync push transaction after any accepted mutation
+ * (server/src/achievements/achievements.service.ts mirrors ACHIEVEMENTS exactly) and
+ * delivers unlocks via the next pull, which is what actually triggers the celebration
+ * (see syncEngine.ts's pullAndApply). Writing an unlock here too would race the
+ * server's own create on `@@unique([userId, key])` and risk two differently-id'd rows
+ * for the same logical achievement. Guests have no server to evaluate for them, so
+ * they keep the original local-only check+write+celebrate path. */
 export async function checkAndUnlockAchievements(userId: string): Promise<void> {
+  if (!userId.startsWith('guest-')) return
   try {
     const unlocked = await db.achievements.where('userId').equals(userId).toArray()
     const unlockedKeys = new Set(unlocked.map((a) => a.key))

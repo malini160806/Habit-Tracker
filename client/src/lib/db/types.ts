@@ -151,6 +151,9 @@ export interface JournalEntry {
   prompts: Record<string, string>
   createdAt: string
   updatedAt: string
+  // --- Phase 8 sync metadata (optional: absent on rows never synced) ---
+  version?: number
+  deletedAt?: string
 }
 
 export interface WaterLog {
@@ -159,6 +162,9 @@ export interface WaterLog {
   date: string
   amountMl: number
   loggedAt: string
+  // --- Phase 8 sync metadata (optional: absent on rows never synced) ---
+  version?: number
+  deletedAt?: string
 }
 
 export interface SleepLog {
@@ -169,6 +175,9 @@ export interface SleepLog {
   wakeTime?: string
   durationMinutes: number
   quality?: number
+  // --- Phase 8 sync metadata (optional: absent on rows never synced) ---
+  version?: number
+  deletedAt?: string
 }
 
 export interface ExerciseLog {
@@ -177,6 +186,9 @@ export interface ExerciseLog {
   date: string
   type: string
   durationMinutes: number
+  // --- Phase 8 sync metadata (optional: absent on rows never synced) ---
+  version?: number
+  deletedAt?: string
 }
 
 export interface WellnessLog {
@@ -187,6 +199,9 @@ export interface WellnessLog {
   weightKg?: number
   energyLevel?: number
   meditationMinutes?: number
+  // --- Phase 8 sync metadata (optional: absent on rows never synced) ---
+  version?: number
+  deletedAt?: string
 }
 
 export interface Book {
@@ -205,6 +220,9 @@ export interface Book {
   startedAt?: string
   completedAt?: string
   createdAt: string
+  // --- Phase 8 sync metadata (optional: absent on rows never synced) ---
+  version?: number
+  deletedAt?: string
 }
 
 export interface FocusSession {
@@ -218,6 +236,9 @@ export interface FocusSession {
   linkedTaskId?: string
   pausedAt?: string // set while paused; elapsed time freezes
   pausedAccumSeconds?: number // total seconds spent paused, subtracted from elapsed
+  // --- Phase 8 sync metadata (optional: absent on rows never synced) ---
+  version?: number
+  deletedAt?: string
 }
 
 export interface DsaProblem {
@@ -240,6 +261,9 @@ export interface DsaProblem {
   lastRevisedAt?: string
   nextRevisionAt?: string
   createdAt: string
+  // --- Phase 8 sync metadata (optional: absent on rows never synced) ---
+  version?: number
+  deletedAt?: string
 }
 
 export type PipelineStage =
@@ -264,6 +288,9 @@ export interface PlacementApplication {
   followUpDate?: string
   notes?: string
   createdAt: string
+  // --- Phase 8 sync metadata (optional: absent on rows never synced) ---
+  version?: number
+  deletedAt?: string
 }
 
 export interface VocabWord {
@@ -278,6 +305,9 @@ export interface VocabWord {
   lastReviewedAt?: string
   nextReviewAt?: string
   masteryLevel: number // 0-5, spaced-repetition box
+  // --- Phase 8 sync metadata (optional: absent on rows never synced) ---
+  version?: number
+  deletedAt?: string
 }
 
 export interface FreelanceClient {
@@ -288,6 +318,9 @@ export interface FreelanceClient {
   email?: string
   notes?: string
   createdAt: string
+  // --- Phase 8 sync metadata (optional: absent on rows never synced) ---
+  version?: number
+  deletedAt?: string
 }
 
 export interface FreelanceProject {
@@ -303,6 +336,9 @@ export interface FreelanceProject {
   amountPaid: number
   currency: string
   createdAt: string
+  // --- Phase 8 sync metadata (optional: absent on rows never synced) ---
+  version?: number
+  deletedAt?: string
 }
 
 export interface TimeEntry {
@@ -325,6 +361,9 @@ export interface FinanceTransaction {
   date: string
   recurring: boolean
   recurrenceInterval?: 'weekly' | 'monthly' | 'yearly'
+  // --- Phase 8 sync metadata (optional: absent on rows never synced) ---
+  version?: number
+  deletedAt?: string
 }
 
 export interface FinanceBudget {
@@ -348,6 +387,9 @@ export interface VisionCard {
   rotation: number
   color?: string
   linkedGoalId?: string
+  // --- Phase 8 sync metadata (optional: absent on rows never synced) ---
+  version?: number
+  deletedAt?: string
 }
 
 export interface VisionBoard {
@@ -356,6 +398,9 @@ export interface VisionBoard {
   name: string
   background: string
   createdAt: string
+  // --- Phase 8 sync metadata (optional: absent on rows never synced) ---
+  version?: number
+  deletedAt?: string
 }
 
 export interface LearningTrack {
@@ -398,6 +443,9 @@ export interface Note {
   pinned: boolean
   createdAt: string
   updatedAt: string
+  // --- Phase 8 sync metadata (optional: absent on rows never synced) ---
+  version?: number
+  deletedAt?: string
 }
 
 export interface XpTransaction {
@@ -464,7 +512,29 @@ export interface AppSettings {
 // Phase 8 — cloud sync engine local storage
 // ---------------------------------------------------------------------------
 
-export type SyncEntityType = 'habit' | 'habitCompletion' | 'task' | 'goal' | 'project'
+export type SyncEntityType =
+  | 'habit'
+  | 'habitCompletion'
+  | 'task'
+  | 'goal'
+  | 'project'
+  | 'journalEntry'
+  | 'note'
+  | 'book'
+  | 'vocabWord'
+  | 'waterLog'
+  | 'sleepLog'
+  | 'exerciseLog'
+  | 'wellnessLog'
+  | 'focusSession'
+  | 'dsaProblem'
+  | 'placementApplication'
+  | 'freelanceClient'
+  | 'freelanceProject'
+  | 'financeTransaction'
+  | 'achievement'
+  | 'visionBoard'
+  | 'visionCard'
 export type SyncOperation = 'CREATE' | 'UPDATE' | 'DELETE' | 'UPSERT'
 export type SyncQueueStatus = 'PENDING' | 'PROCESSING' | 'FAILED' | 'CONFLICT'
 
@@ -495,8 +565,7 @@ export interface SyncMetadataRow {
   lastAttemptAt?: string
   bootstrapCompleted: boolean
   bootstrapCursorHint?: number // in-progress bootstrap's pinned snapshot cursor, if resuming
-  bootstrapNextEntityType?: string
-  bootstrapNextSkip?: number
+  bootstrapRemainingTypes?: string[] // entity types not yet fully paginated, if resuming
   schemaVersion: number
   leaseOwner?: string // a random id identifying which tab currently holds the sync lock
   leaseExpiresAt?: string

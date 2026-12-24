@@ -16,6 +16,18 @@ import { tryAcquireLease, renewLease, releaseLease } from './syncMetadata'
 import { recordConflict, listPendingConflicts, resolveKeepServer } from './syncConflicts'
 import { createGoal, updateGoal, deleteGoal } from '@/lib/actions/goalActions'
 import { createProject } from '@/lib/actions/projectActions'
+import { upsertTodayJournalField, deleteJournalEntry } from '@/lib/actions/journalActions'
+import { createNote, updateNote, deleteNote } from '@/lib/actions/notesActions'
+import { createBook, updateBook } from '@/lib/actions/bookActions'
+import { addVocabWord, reviewVocabWord } from '@/lib/actions/vocabActions'
+import { logWater, removeLastWaterLog } from '@/lib/actions/waterActions'
+import { logSleep, logExercise, logScreenTime, logWeight } from '@/lib/actions/wellnessActions'
+import { startFocusSession, pauseFocusSession } from '@/lib/actions/focusActions'
+import { createDsaProblem, updateDsaProblem } from '@/lib/actions/dsaActions'
+import { createPlacementApplication, updatePlacementApplication } from '@/lib/actions/placementActions'
+import { createFreelanceClient, createFreelanceProject, updateFreelanceProject } from '@/lib/actions/freelanceActions'
+import { createFinanceTransaction, deleteFinanceTransaction } from '@/lib/actions/financeActions'
+import { ensureVisionBoard, createVisionCard, updateVisionCard } from '@/lib/actions/visionBoardActions'
 
 const userId = 'user-sync-tests' // not guest-prefixed — exercises the syncable path
 
@@ -25,6 +37,25 @@ beforeEach(async () => {
   await db.syncConflicts.clear()
   await db.goals.clear()
   await db.projects.clear()
+  await db.journalEntries.clear()
+  await db.notes.clear()
+  await db.books.clear()
+  await db.vocabWords.clear()
+  await db.waterLogs.clear()
+  await db.sleepLogs.clear()
+  await db.exerciseLogs.clear()
+  await db.wellnessLogs.clear()
+  await db.dsaProblems.clear()
+  await db.placementApplications.clear()
+  await db.freelanceClients.clear()
+  await db.freelanceProjects.clear()
+  await db.financeTransactions.clear()
+  await db.visionBoards.clear()
+  await db.visionCards.clear()
+  await db.focusSessions.clear()
+  await db.habits.clear()
+  await db.habitCompletions.clear()
+  await db.userProfiles.clear()
 })
 
 describe('syncQueue', () => {
@@ -180,5 +211,366 @@ describe('projectActions sync wiring', () => {
     expect(pending).toHaveLength(1)
     expect(pending[0].entityType).toBe('project')
     expect(pending[0].entityId).toBe(project.id)
+  })
+})
+
+describe('journalActions sync wiring', () => {
+  it('upsertTodayJournalField enqueues a CREATE on first write for the day', async () => {
+    const { entry } = await upsertTodayJournalField(userId, { oneLineMemory: 'first entry' }, '2026-01-01')
+    const pending = await getPendingMutations(userId)
+    expect(pending).toHaveLength(1)
+    expect(pending[0].entityType).toBe('journalEntry')
+    expect(pending[0].operation).toBe('CREATE')
+    expect(pending[0].entityId).toBe(entry.id)
+    expect((pending[0].payload as { oneLineMemory?: string }).oneLineMemory).toBe('first entry')
+  })
+
+  it('upsertTodayJournalField enqueues an UPDATE with baseVersion on a later write the same day', async () => {
+    const { entry } = await upsertTodayJournalField(userId, { oneLineMemory: 'first' }, '2026-01-02')
+    await markApplied((await getPendingMutations(userId))[0].mutationId)
+
+    await upsertTodayJournalField(userId, { reflection: 'more thoughts' }, '2026-01-02')
+    const pending = await getPendingMutations(userId)
+    expect(pending).toHaveLength(1)
+    expect(pending[0].operation).toBe('UPDATE')
+    expect(pending[0].entityId).toBe(entry.id)
+    expect(pending[0].baseVersion).toBe(1)
+  })
+
+  it('deleteJournalEntry enqueues a DELETE mutation', async () => {
+    const { entry } = await upsertTodayJournalField(userId, { oneLineMemory: 'to delete' }, '2026-01-03')
+    await markApplied((await getPendingMutations(userId))[0].mutationId)
+
+    await deleteJournalEntry(entry.id)
+    const pending = await getPendingMutations(userId)
+    expect(pending).toHaveLength(1)
+    expect(pending[0].operation).toBe('DELETE')
+    expect(pending[0].entityId).toBe(entry.id)
+  })
+})
+
+describe('notesActions sync wiring', () => {
+  it('createNote enqueues a CREATE mutation', async () => {
+    const note = await createNote({ userId, title: 'Idea', content: 'Write it down' })
+    const pending = await getPendingMutations(userId)
+    expect(pending).toHaveLength(1)
+    expect(pending[0].entityType).toBe('note')
+    expect(pending[0].entityId).toBe(note.id)
+  })
+
+  it('updateNote enqueues an UPDATE with the correct baseVersion', async () => {
+    const note = await createNote({ userId, title: 'Idea', content: 'Write it down' })
+    await markApplied((await getPendingMutations(userId))[0].mutationId)
+
+    await updateNote(note.id, { pinned: true })
+    const pending = await getPendingMutations(userId)
+    expect(pending).toHaveLength(1)
+    expect(pending[0].operation).toBe('UPDATE')
+    expect(pending[0].baseVersion).toBe(1)
+  })
+
+  it('deleteNote enqueues a DELETE mutation', async () => {
+    const note = await createNote({ userId, title: 'Idea', content: 'Write it down' })
+    await markApplied((await getPendingMutations(userId))[0].mutationId)
+
+    await deleteNote(note.id)
+    const pending = await getPendingMutations(userId)
+    expect(pending).toHaveLength(1)
+    expect(pending[0].operation).toBe('DELETE')
+  })
+
+  it('does not enqueue anything for a guest user', async () => {
+    const note = await createNote({ userId: 'guest-abc', title: 'Idea', content: '' })
+    expect(await getPendingMutations('guest-abc')).toHaveLength(0)
+    expect(await db.notes.get(note.id)).toBeDefined()
+  })
+})
+
+describe('bookActions sync wiring', () => {
+  it('createBook enqueues a CREATE mutation', async () => {
+    const book = await createBook({ userId, title: 'Dune', author: 'Herbert', coverColor: '#111', totalPages: 400 })
+    const pending = await getPendingMutations(userId)
+    expect(pending).toHaveLength(1)
+    expect(pending[0].entityType).toBe('book')
+    expect(pending[0].entityId).toBe(book.id)
+  })
+
+  it('updateBook enqueues an UPDATE with the correct baseVersion', async () => {
+    const book = await createBook({ userId, title: 'Dune', author: 'Herbert', coverColor: '#111', totalPages: 400 })
+    await markApplied((await getPendingMutations(userId))[0].mutationId)
+
+    await updateBook(book.id, { pagesRead: 50 })
+    const pending = await getPendingMutations(userId)
+    expect(pending).toHaveLength(1)
+    expect(pending[0].operation).toBe('UPDATE')
+    expect(pending[0].baseVersion).toBe(1)
+  })
+})
+
+describe('vocabActions sync wiring', () => {
+  it('addVocabWord enqueues a CREATE mutation', async () => {
+    const word = await addVocabWord({ userId, word: 'ephemeral', meaning: 'short-lived', synonyms: [], antonyms: [], example: 'Fame can be ephemeral.' })
+    const pending = await getPendingMutations(userId)
+    expect(pending).toHaveLength(1)
+    expect(pending[0].entityType).toBe('vocabWord')
+    expect(pending[0].entityId).toBe(word.id)
+  })
+
+  it('reviewVocabWord enqueues an UPDATE with the correct baseVersion', async () => {
+    const word = await addVocabWord({ userId, word: 'ephemeral', meaning: 'short-lived', synonyms: [], antonyms: [], example: 'Fame can be ephemeral.' })
+    await markApplied((await getPendingMutations(userId))[0].mutationId)
+
+    await reviewVocabWord(word, true)
+    const pending = await getPendingMutations(userId)
+    expect(pending).toHaveLength(1)
+    expect(pending[0].operation).toBe('UPDATE')
+    expect(pending[0].baseVersion).toBe(1)
+  })
+})
+
+describe('waterActions sync wiring', () => {
+  it('logWater enqueues a CREATE mutation', async () => {
+    const { total } = await logWater(userId, 250)
+    expect(total).toBe(250)
+    const pending = await getPendingMutations(userId)
+    expect(pending).toHaveLength(1)
+    expect(pending[0].entityType).toBe('waterLog')
+    expect((pending[0].payload as { amountMl?: number }).amountMl).toBe(250)
+  })
+
+  it('removeLastWaterLog enqueues a DELETE mutation for the most recent log', async () => {
+    await logWater(userId, 250)
+    await markApplied((await getPendingMutations(userId))[0].mutationId)
+
+    await removeLastWaterLog(userId)
+    const pending = await getPendingMutations(userId)
+    expect(pending).toHaveLength(1)
+    expect(pending[0].operation).toBe('DELETE')
+  })
+})
+
+describe('wellnessActions sync wiring', () => {
+  it('logSleep enqueues a CREATE on first write for the day', async () => {
+    await logSleep(userId, { durationMinutes: 420 }, '2026-02-01')
+    const pending = await getPendingMutations(userId)
+    expect(pending).toHaveLength(1)
+    expect(pending[0].entityType).toBe('sleepLog')
+    expect(pending[0].operation).toBe('CREATE')
+  })
+
+  it('logSleep enqueues an UPDATE with baseVersion on a later write the same night', async () => {
+    await logSleep(userId, { durationMinutes: 420 }, '2026-02-02')
+    await markApplied((await getPendingMutations(userId))[0].mutationId)
+
+    await logSleep(userId, { durationMinutes: 450, quality: 4 }, '2026-02-02')
+    const pending = await getPendingMutations(userId)
+    expect(pending).toHaveLength(1)
+    expect(pending[0].operation).toBe('UPDATE')
+    expect(pending[0].baseVersion).toBe(1)
+  })
+
+  it('logExercise enqueues a CREATE mutation', async () => {
+    await logExercise(userId, 'run', 20, '2026-02-03')
+    const pending = await getPendingMutations(userId)
+    expect(pending).toHaveLength(1)
+    expect(pending[0].entityType).toBe('exerciseLog')
+  })
+
+  it('logScreenTime and logWeight share one wellnessLog row for the day, each enqueuing its own mutation', async () => {
+    await logScreenTime(userId, 90, '2026-02-04')
+    await markApplied((await getPendingMutations(userId))[0].mutationId)
+
+    await logWeight(userId, 70.5, '2026-02-04')
+    const pending = await getPendingMutations(userId)
+    expect(pending).toHaveLength(1)
+    expect(pending[0].operation).toBe('UPDATE')
+    expect((pending[0].payload as { weightKg?: number }).weightKg).toBe(70.5)
+
+    const rows = await db.wellnessLogs.where({ userId, date: '2026-02-04' }).toArray()
+    expect(rows).toHaveLength(1)
+  })
+})
+
+describe('focusActions sync wiring', () => {
+  it('startFocusSession enqueues a CREATE mutation', async () => {
+    const session = await startFocusSession(userId, 'focus', 25)
+    const pending = await getPendingMutations(userId)
+    expect(pending).toHaveLength(1)
+    expect(pending[0].entityType).toBe('focusSession')
+    expect(pending[0].entityId).toBe(session.id)
+  })
+
+  it('pauseFocusSession enqueues an UPDATE with the correct baseVersion', async () => {
+    const session = await startFocusSession(userId, 'focus', 25)
+    await markApplied((await getPendingMutations(userId))[0].mutationId)
+
+    await pauseFocusSession(session.id)
+    const pending = await getPendingMutations(userId)
+    expect(pending).toHaveLength(1)
+    expect(pending[0].operation).toBe('UPDATE')
+    expect(pending[0].baseVersion).toBe(1)
+  })
+
+  it('does not enqueue anything for a guest user', async () => {
+    const session = await startFocusSession('guest-abc', 'focus', 25)
+    expect(await getPendingMutations('guest-abc')).toHaveLength(0)
+    expect(await db.focusSessions.get(session.id)).toBeDefined()
+  })
+})
+
+describe('dsaActions sync wiring', () => {
+  it('createDsaProblem enqueues a CREATE mutation', async () => {
+    const problem = await createDsaProblem({
+      userId, name: 'Two Sum', platform: 'LeetCode', difficulty: 'easy', topic: 'Arrays', language: 'Python', attempts: 0, solved: false,
+    })
+    const pending = await getPendingMutations(userId)
+    expect(pending).toHaveLength(1)
+    expect(pending[0].entityType).toBe('dsaProblem')
+    expect(pending[0].entityId).toBe(problem.id)
+  })
+
+  it('updateDsaProblem enqueues an UPDATE with the correct baseVersion', async () => {
+    const problem = await createDsaProblem({
+      userId, name: 'Two Sum', platform: 'LeetCode', difficulty: 'easy', topic: 'Arrays', language: 'Python', attempts: 0, solved: false,
+    })
+    await markApplied((await getPendingMutations(userId))[0].mutationId)
+
+    await updateDsaProblem(problem.id, { solved: true })
+    const pending = await getPendingMutations(userId)
+    expect(pending).toHaveLength(1)
+    expect(pending[0].operation).toBe('UPDATE')
+    expect(pending[0].baseVersion).toBe(1)
+  })
+})
+
+describe('placementActions sync wiring', () => {
+  it('createPlacementApplication enqueues a CREATE mutation', async () => {
+    const app = await createPlacementApplication({
+      userId, company: 'Acme', role: 'SWE', appliedAt: '2026-01-01', referral: false, stage: 'applied',
+    })
+    const pending = await getPendingMutations(userId)
+    expect(pending).toHaveLength(1)
+    expect(pending[0].entityType).toBe('placementApplication')
+    expect(pending[0].entityId).toBe(app.id)
+  })
+
+  it('updatePlacementApplication enqueues an UPDATE with the correct baseVersion', async () => {
+    const app = await createPlacementApplication({
+      userId, company: 'Acme', role: 'SWE', appliedAt: '2026-01-01', referral: false, stage: 'applied',
+    })
+    await markApplied((await getPendingMutations(userId))[0].mutationId)
+
+    await updatePlacementApplication(app.id, { stage: 'offer' })
+    const pending = await getPendingMutations(userId)
+    expect(pending).toHaveLength(1)
+    expect(pending[0].operation).toBe('UPDATE')
+    expect(pending[0].baseVersion).toBe(1)
+  })
+})
+
+describe('freelanceActions sync wiring', () => {
+  it('createFreelanceClient enqueues a CREATE mutation', async () => {
+    const client = await createFreelanceClient({ userId, name: 'Client A' })
+    const pending = await getPendingMutations(userId)
+    expect(pending).toHaveLength(1)
+    expect(pending[0].entityType).toBe('freelanceClient')
+    expect(pending[0].entityId).toBe(client.id)
+  })
+
+  it('createFreelanceProject enqueues a CREATE mutation after its client', async () => {
+    const client = await createFreelanceClient({ userId, name: 'Client A' })
+    await markApplied((await getPendingMutations(userId))[0].mutationId)
+
+    const project = await createFreelanceProject({
+      userId, clientId: client.id, title: 'Website', status: 'planning', milestones: [], totalAmount: 1000, amountPaid: 0, currency: 'USD',
+    })
+    const pending = await getPendingMutations(userId)
+    expect(pending).toHaveLength(1)
+    expect(pending[0].entityType).toBe('freelanceProject')
+    expect(pending[0].entityId).toBe(project.id)
+    expect((pending[0].payload as { clientId?: string }).clientId).toBe(client.id)
+  })
+
+  it('updateFreelanceProject enqueues an UPDATE with the correct baseVersion', async () => {
+    const client = await createFreelanceClient({ userId, name: 'Client A' })
+    await markApplied((await getPendingMutations(userId))[0].mutationId)
+    const project = await createFreelanceProject({
+      userId, clientId: client.id, title: 'Website', status: 'planning', milestones: [], totalAmount: 1000, amountPaid: 0, currency: 'USD',
+    })
+    await markApplied((await getPendingMutations(userId))[0].mutationId)
+
+    await updateFreelanceProject(project.id, { amountPaid: 250 })
+    const pending = await getPendingMutations(userId)
+    expect(pending).toHaveLength(1)
+    expect(pending[0].operation).toBe('UPDATE')
+    expect(pending[0].baseVersion).toBe(1)
+  })
+})
+
+describe('financeActions sync wiring', () => {
+  it('createFinanceTransaction enqueues a CREATE mutation', async () => {
+    const txn = await createFinanceTransaction({ userId, type: 'expense', amount: 500, currency: 'INR', category: 'Food', date: '2026-01-01', recurring: false })
+    const pending = await getPendingMutations(userId)
+    expect(pending).toHaveLength(1)
+    expect(pending[0].entityType).toBe('financeTransaction')
+    expect(pending[0].entityId).toBe(txn.id)
+  })
+
+  it('deleteFinanceTransaction enqueues a DELETE mutation', async () => {
+    const txn = await createFinanceTransaction({ userId, type: 'expense', amount: 500, currency: 'INR', category: 'Food', date: '2026-01-01', recurring: false })
+    await markApplied((await getPendingMutations(userId))[0].mutationId)
+
+    await deleteFinanceTransaction(txn.id)
+    const pending = await getPendingMutations(userId)
+    expect(pending).toHaveLength(1)
+    expect(pending[0].operation).toBe('DELETE')
+  })
+})
+
+describe('visionBoardActions sync wiring', () => {
+  it('ensureVisionBoard enqueues a CREATE mutation for a new board', async () => {
+    const boardId = await ensureVisionBoard(userId, undefined)
+    const pending = await getPendingMutations(userId)
+    expect(pending).toHaveLength(1)
+    expect(pending[0].entityType).toBe('visionBoard')
+    expect(pending[0].entityId).toBe(boardId)
+  })
+
+  it('createVisionCard strips an image card\'s content from the pushed payload but keeps it locally', async () => {
+    const boardId = await ensureVisionBoard(userId, undefined)
+    await markApplied((await getPendingMutations(userId))[0].mutationId)
+
+    const card = await createVisionCard({
+      userId, boardId, type: 'image', content: 'data:image/png;base64,AAAA', x: 0, y: 0, width: 180, height: 180, rotation: 0,
+    })
+    const pending = await getPendingMutations(userId)
+    expect(pending).toHaveLength(1)
+    expect((pending[0].payload as { content?: string }).content).toBeUndefined()
+
+    const local = await db.visionCards.get(card.id)
+    expect(local?.content).toBe('data:image/png;base64,AAAA')
+  })
+
+  it('createVisionCard keeps a quote card\'s content in the pushed payload', async () => {
+    const boardId = await ensureVisionBoard(userId, undefined)
+    await markApplied((await getPendingMutations(userId))[0].mutationId)
+
+    await createVisionCard({ userId, boardId, type: 'quote', content: 'Stay consistent.', x: 0, y: 0, width: 220, height: 120, rotation: 0 })
+    const pending = await getPendingMutations(userId)
+    expect(pending).toHaveLength(1)
+    expect((pending[0].payload as { content?: string }).content).toBe('Stay consistent.')
+  })
+
+  it('updateVisionCard enqueues an UPDATE with the correct baseVersion', async () => {
+    const boardId = await ensureVisionBoard(userId, undefined)
+    await markApplied((await getPendingMutations(userId))[0].mutationId)
+    const card = await createVisionCard({ userId, boardId, type: 'quote', content: 'Stay consistent.', x: 0, y: 0, width: 220, height: 120, rotation: 0 })
+    await markApplied((await getPendingMutations(userId))[0].mutationId)
+
+    await updateVisionCard(card.id, { x: 50, y: 50 })
+    const pending = await getPendingMutations(userId)
+    expect(pending).toHaveLength(1)
+    expect(pending[0].operation).toBe('UPDATE')
+    expect(pending[0].baseVersion).toBe(1)
   })
 })

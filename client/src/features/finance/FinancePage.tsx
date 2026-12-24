@@ -8,7 +8,7 @@ import { Modal } from '@/components/ui/Modal'
 import { Input, Label, Select } from '@/components/ui/Field'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { db } from '@/lib/db/db'
-import { createId } from '@/lib/utils/id'
+import { createFinanceTransaction, deleteFinanceTransaction } from '@/lib/actions/financeActions'
 import { useCurrentUserId, useSettings } from '@/lib/hooks/useCurrentUser'
 import { todayKey } from '@/lib/utils/dates'
 import type { FinanceTransaction } from '@/lib/db/types'
@@ -52,8 +52,8 @@ export default function FinancePage() {
 
   async function addTransaction() {
     if (!userId || !form.amount) return
-    await db.financeTransactions.add({
-      id: createId(), userId, type: form.type, amount: Number(form.amount), currency, category: form.category,
+    await createFinanceTransaction({
+      userId, type: form.type, amount: Number(form.amount), currency, category: form.category,
       note: form.note, date: todayKey(), recurring: false,
     })
     setForm({ type: 'expense', amount: '', category: 'Food', note: '' })
@@ -132,7 +132,7 @@ export default function FinancePage() {
                 <span className="text-[13px] font-[var(--font-mono)]" style={{ color: t.type === 'income' ? 'var(--color-success)' : t.type === 'savings' ? 'var(--color-primary)' : 'var(--color-danger)' }}>
                   {t.type === 'expense' ? '-' : '+'}{currency} {t.amount.toLocaleString()}
                 </span>
-                <button onClick={() => db.financeTransactions.delete(t.id)}><Trash2 className="h-3.5 w-3.5" style={{ color: 'var(--color-text-secondary)' }} /></button>
+                <button onClick={() => deleteFinanceTransaction(t.id)}><Trash2 className="h-3.5 w-3.5" style={{ color: 'var(--color-text-secondary)' }} /></button>
               </div>
             </div>
           ))}

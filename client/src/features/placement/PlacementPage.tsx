@@ -7,7 +7,7 @@ import { Modal } from '@/components/ui/Modal'
 import { Input, Label, Textarea } from '@/components/ui/Field'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { db } from '@/lib/db/db'
-import { createId } from '@/lib/utils/id'
+import { createPlacementApplication, updatePlacementApplication, deletePlacementApplication } from '@/lib/actions/placementActions'
 import { useCurrentUserId } from '@/lib/hooks/useCurrentUser'
 import type { PipelineStage, PlacementApplication } from '@/lib/db/types'
 import { Briefcase } from 'lucide-react'
@@ -32,9 +32,9 @@ export default function PlacementPage() {
 
   async function create() {
     if (!userId || !form.company.trim()) return
-    await db.placementApplications.add({
-      id: createId(), userId, company: form.company, role: form.role, appliedAt: new Date().toISOString().slice(0, 10),
-      salaryPackage: form.salaryPackage, jobUrl: form.jobUrl, referral: false, stage: 'applied', createdAt: new Date().toISOString(),
+    await createPlacementApplication({
+      userId, company: form.company, role: form.role, appliedAt: new Date().toISOString().slice(0, 10),
+      salaryPackage: form.salaryPackage, jobUrl: form.jobUrl, referral: false, stage: 'applied',
     })
     setForm({ company: '', role: '', salaryPackage: '', jobUrl: '' })
     setFormOpen(false)
@@ -55,7 +55,7 @@ export default function PlacementPage() {
             <div
               key={stage.key}
               onDragOver={(e) => e.preventDefault()}
-              onDrop={() => { if (dragId) { db.placementApplications.update(dragId, { stage: stage.key }); setDragId(null) } }}
+              onDrop={() => { if (dragId) { updatePlacementApplication(dragId, { stage: stage.key }); setDragId(null) } }}
               className="rounded-2xl border p-2.5 min-h-[160px]"
               style={{ borderColor: 'var(--color-border)', background: 'var(--color-bg-secondary)' }}
             >
@@ -94,15 +94,15 @@ export default function PlacementPage() {
               <Textarea
                 rows={4}
                 defaultValue={detail.notes}
-                onBlur={(e) => db.placementApplications.update(detail.id, { notes: e.target.value })}
+                onBlur={(e) => updatePlacementApplication(detail.id, { notes: e.target.value })}
               />
             </div>
             <label className="flex items-center gap-2 text-[12.5px]">
-              <input type="checkbox" checked={detail.referral} onChange={(e) => { db.placementApplications.update(detail.id, { referral: e.target.checked }); setDetail({ ...detail, referral: e.target.checked }) }} />
+              <input type="checkbox" checked={detail.referral} onChange={(e) => { updatePlacementApplication(detail.id, { referral: e.target.checked }); setDetail({ ...detail, referral: e.target.checked }) }} />
               Referral
             </label>
             <div className="flex justify-end">
-              <button onClick={() => { db.placementApplications.delete(detail.id); setDetail(null) }} className="flex items-center gap-1.5 text-[12px]" style={{ color: 'var(--color-danger)' }}>
+              <button onClick={() => { deletePlacementApplication(detail.id); setDetail(null) }} className="flex items-center gap-1.5 text-[12px]" style={{ color: 'var(--color-danger)' }}>
                 <Trash2 className="h-3.5 w-3.5" /> Delete
               </button>
             </div>

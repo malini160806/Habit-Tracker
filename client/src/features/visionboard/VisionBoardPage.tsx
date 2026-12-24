@@ -7,7 +7,7 @@ import { Modal } from '@/components/ui/Modal'
 import { Textarea, Select } from '@/components/ui/Field'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { db } from '@/lib/db/db'
-import { createId } from '@/lib/utils/id'
+import { ensureVisionBoard, createVisionCard, updateVisionCard, deleteVisionCard } from '@/lib/actions/visionBoardActions'
 import { useCurrentUserId } from '@/lib/hooks/useCurrentUser'
 import type { VisionCard } from '@/lib/db/types'
 
@@ -26,18 +26,11 @@ export default function VisionBoardPage() {
   const goals = useLiveQuery(() => (userId ? db.goals.where('userId').equals(userId).toArray() : []), [userId]) ?? []
   const cards = useLiveQuery(() => (boardId ? db.visionCards.where('boardId').equals(boardId).toArray() : []), [boardId]) ?? []
 
-  async function ensureBoard(): Promise<string> {
-    if (boardId) return boardId
-    const id = createId()
-    await db.visionBoards.add({ id, userId: userId!, name: 'My Vision Board', background: 'var(--color-bg-secondary)', createdAt: new Date().toISOString() })
-    return id
-  }
-
   async function addCard(content: string) {
     if (!userId) return
-    const bId = await ensureBoard()
-    await db.visionCards.add({
-      id: createId(), userId, boardId: bId, type: addType, content,
+    const bId = await ensureVisionBoard(userId, boardId)
+    await createVisionCard({
+      userId, boardId: bId, type: addType, content,
       x: 40 + Math.random() * 200, y: 40 + Math.random() * 150, width: addType === 'image' ? 180 : 220, height: addType === 'image' ? 180 : 120,
       rotation: Math.round(Math.random() * 6 - 3), linkedGoalId: linkedGoalId || undefined,
     })
@@ -53,11 +46,11 @@ export default function VisionBoardPage() {
   }
 
   async function updatePosition(card: VisionCard, x: number, y: number) {
-    await db.visionCards.update(card.id, { x, y })
+    await updateVisionCard(card.id, { x, y })
   }
 
   async function resize(card: VisionCard, dw: number, dh: number) {
-    await db.visionCards.update(card.id, { width: Math.max(100, card.width + dw), height: Math.max(80, card.height + dh) })
+    await updateVisionCard(card.id, { width: Math.max(100, card.width + dw), height: Math.max(80, card.height + dh) })
   }
 
   const board = (
@@ -83,7 +76,7 @@ export default function VisionBoardPage() {
             {c.type === 'quote' && <p className="text-[13px] italic flex-1 flex items-center" style={{ fontFamily: 'var(--font-display)' }}>"{c.content}"</p>}
             {c.type === 'text' && <p className="text-[12.5px] flex-1">{c.content}</p>}
             <button
-              onClick={() => db.visionCards.delete(c.id)}
+              onClick={() => deleteVisionCard(c.id)}
               className="absolute top-1.5 right-1.5 p-1 rounded-md opacity-0 group-hover:opacity-100 transition-opacity"
               style={{ background: 'rgba(0,0,0,0.5)' }}
             >

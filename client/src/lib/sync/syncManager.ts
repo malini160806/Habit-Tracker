@@ -85,15 +85,29 @@ export function requestSync(_reason: string) {
 }
 
 /** Immediate, undebounced trigger — used by the "Sync now" button and critical events
- *  (login, reconnect) where waiting out the debounce would feel sluggish. */
+ *  (login, reconnect) where waiting out the debounce would feel sluggish.
+ *
+ *  Unlike the background debounced trigger, this one guarantees a cycle that starts
+ *  AFTER this call runs to completion — it never settles for a cycle that was already
+ *  in flight before the caller asked. Without this, a cycle kicked off earlier (e.g.
+ *  Bootstrap's post-login auto-sync, which can legitimately take many seconds per
+ *  entity type against a real database) could still be running when something calls
+ *  syncNow(); piggybacking on that stale promise would resolve "successfully" without
+ *  ever re-pulling for a change that happened after that earlier cycle had already
+ *  moved past its own pull step — e.g. another device's change pushed in the window
+ *  between the two. "Sync now" must mean "caught up as of now," not "whatever was
+ *  already in progress finished." */
 export function syncNow(): Promise<void> {
   if (debounceTimer) {
     clearTimeout(debounceTimer)
     debounceTimer = null
   }
-  return runCycleIfIdle()
+  return runFreshCycle()
 }
 
+/** Best-effort background nudge — fine to piggyback on an already-running cycle since
+ *  it's just "something changed, sync eventually" rather than a caller awaiting a
+ *  specific up-to-date guarantee. */
 async function runCycleIfIdle(): Promise<void> {
   if (!canSync()) return
   if (cycleInFlight) return cycleInFlight // already running in this tab — don't overlap
@@ -103,6 +117,18 @@ async function runCycleIfIdle(): Promise<void> {
   } finally {
     cycleInFlight = null
   }
+}
+
+/** Always resolves only once a cycle that started at-or-after this call has finished. */
+async function runFreshCycle(): Promise<void> {
+  if (!canSync()) return
+  if (cycleInFlight) {
+    // Wait out whatever's already running, then run one more cycle of our own —
+    // swallow its rejection here since executeCycle() itself never throws (it
+    // reports failure via the store), so this is purely to sequence timing.
+    await cycleInFlight.catch(() => {})
+  }
+  return runCycleIfIdle()
 }
 
 async function executeCycle(): Promise<void> {

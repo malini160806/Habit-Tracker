@@ -149,6 +149,22 @@ locking needed across the whole bootstrap call. Bootstrap never touches
 or deletes existing local (including guest) data; the client only adds/
 upserts by server id.
 
+**Client-side concurrency (Batch A, 2026-12-23):** each entity type's
+pagination is independent of every other type's (the server's own
+`nextEntityType` field just describes one convenient default ordering,
+not a real dependency), so `runBootstrap` in `syncEngine.ts` no longer
+walks all types as one strictly sequential chain of HTTP round trips —
+that got slower every time a module was added (9+ types at several
+seconds each against a real database is a genuinely slow cold start).
+Instead: one call with no `entityType` learns the full type list and
+pins the snapshot cursor, then up to `BOOTSTRAP_CONCURRENCY` (4) types
+are paginated concurrently via `bootstrapOneType` (each ignores the
+response's `nextEntityType`/`done` fields and just pages itself to
+completion). Progress persists as `bootstrapRemainingTypes` (a list, not
+a single pointer) so a crash/reload mid-bootstrap resumes with only the
+types not yet fully applied, re-fetched from scratch (idempotent —
+`applyRemoteEntity` always upserts).
+
 ## Tombstone retention
 
 `SyncChange` rows are kept indefinitely this phase (no pruning job) —

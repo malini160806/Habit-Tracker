@@ -1,15 +1,8 @@
 import { db } from '@/lib/db/db'
 import { createId } from '@/lib/utils/id'
 import { enqueueMutation } from './syncQueue'
+import { TABLE_FOR_ENTITY } from './syncEntities'
 import type { SyncConflictRow, SyncEntityType } from '@/lib/db/types'
-
-const TABLE_FOR_ENTITY: Record<SyncEntityType, string> = {
-  habit: 'habits',
-  task: 'tasks',
-  habitCompletion: 'habitCompletions',
-  goal: 'goals',
-  project: 'projects',
-}
 
 export async function recordConflict(params: {
   userId: string

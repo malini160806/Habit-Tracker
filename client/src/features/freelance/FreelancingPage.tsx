@@ -7,7 +7,7 @@ import { Modal } from '@/components/ui/Modal'
 import { Input, Label, Select } from '@/components/ui/Field'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { db } from '@/lib/db/db'
-import { createId } from '@/lib/utils/id'
+import { createFreelanceClient, createFreelanceProject, updateFreelanceProject, deleteFreelanceProject } from '@/lib/actions/freelanceActions'
 import { useCurrentUserId } from '@/lib/hooks/useCurrentUser'
 import { useSettings } from '@/lib/hooks/useCurrentUser'
 import type { FreelanceProject } from '@/lib/db/types'
@@ -29,21 +29,21 @@ export default function FreelancingPage() {
 
   async function addClient() {
     if (!userId || !clientName.trim()) return
-    await db.freelanceClients.add({ id: createId(), userId, name: clientName, createdAt: new Date().toISOString() })
+    await createFreelanceClient({ userId, name: clientName })
     setClientName(''); setClientFormOpen(false)
   }
 
   async function addProject() {
     if (!userId || !projectForm.title.trim() || !projectForm.clientId) return
-    await db.freelanceProjects.add({
-      id: createId(), userId, clientId: projectForm.clientId, title: projectForm.title, status: 'planning',
-      milestones: [], totalAmount: Number(projectForm.totalAmount) || 0, amountPaid: 0, currency, createdAt: new Date().toISOString(),
+    await createFreelanceProject({
+      userId, clientId: projectForm.clientId, title: projectForm.title, status: 'planning',
+      milestones: [], totalAmount: Number(projectForm.totalAmount) || 0, amountPaid: 0, currency,
     })
     setProjectForm({ clientId: '', title: '', totalAmount: '' }); setProjectFormOpen(false)
   }
 
   async function logPayment(p: FreelanceProject, amount: number) {
-    await db.freelanceProjects.update(p.id, { amountPaid: Math.min(p.totalAmount, p.amountPaid + amount) })
+    await updateFreelanceProject(p.id, { amountPaid: Math.min(p.totalAmount, p.amountPaid + amount) })
   }
 
   return (
@@ -79,8 +79,8 @@ export default function FreelancingPage() {
                 <p className="text-[11px] mb-2.5" style={{ color: 'var(--color-text-secondary)' }}>{p.currency} {p.amountPaid.toLocaleString()} / {p.totalAmount.toLocaleString()}</p>
                 <div className="flex gap-1.5">
                   <Button size="sm" variant="secondary" onClick={() => logPayment(p, p.totalAmount * 0.25)}>+25%</Button>
-                  <Button size="sm" variant="secondary" onClick={() => db.freelanceProjects.update(p.id, { status: 'completed' })}>Mark done</Button>
-                  <button onClick={() => db.freelanceProjects.delete(p.id)} className="ml-auto"><Trash2 className="h-3.5 w-3.5" style={{ color: 'var(--color-danger)' }} /></button>
+                  <Button size="sm" variant="secondary" onClick={() => updateFreelanceProject(p.id, { status: 'completed' })}>Mark done</Button>
+                  <button onClick={() => deleteFreelanceProject(p.id)} className="ml-auto"><Trash2 className="h-3.5 w-3.5" style={{ color: 'var(--color-danger)' }} /></button>
                 </div>
               </Card>
             )

@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { DsaFormModal } from './DsaFormModal'
 import { db } from '@/lib/db/db'
+import { deleteDsaProblem } from '@/lib/actions/dsaActions'
 import { useCurrentUserId } from '@/lib/hooks/useCurrentUser'
 import { useUiStore } from '@/lib/stores/uiStore'
 import { todayKey } from '@/lib/utils/dates'
@@ -39,7 +40,7 @@ export default function DsaPage() {
   })
 
   function confirmDelete(p: DsaProblem) {
-    requestConfirm({ title: 'Delete this problem?', description: p.name, danger: true, confirmLabel: 'Delete', onConfirm: () => db.dsaProblems.delete(p.id) })
+    requestConfirm({ title: 'Delete this problem?', description: p.name, danger: true, confirmLabel: 'Delete', onConfirm: () => deleteDsaProblem(p.id) })
   }
 
   return (

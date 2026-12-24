@@ -48,6 +48,57 @@ async function passMigrationModalIfShown(page: Page) {
 }
 
 /**
+ * Navigates to /settings via the sidebar's client-side route link (react-router
+ * `NavLink`), not `page.goto()`. This matters right after an auth success: logging in
+ * or registering triggers a background sync cycle (Bootstrap's post-auth effect — see
+ * SYNC_ARCHITECTURE.md), and `page.goto()` performs a real browser navigation that
+ * tears down the whole JS realm, silently killing that cycle mid-flight before it can
+ * even make its first network call (confirmed live: the cycle's very first log line
+ * fires, then nothing — no error, no further requests, because there's no page left to
+ * run the rest of the async function). A real user clicking a sidebar link never has
+ * this problem; only a hard reload does. No-ops if already on /settings. */
+async function goToSettingsInApp(page: Page) {
+  const settingsLink = page.getByRole('link', { name: 'Settings', exact: true })
+  const openNav = page.getByRole('button', { name: 'Open navigation' })
+  const skipOnboarding = page.getByText('Skip for now')
+
+  // Bounded retry rather than a single check: the caller already passed through
+  // passOnboardingIfShown, but onboarding can legitimately still be showing a beat
+  // longer under elevated backend latency (its own skip click triggers another auth-
+  // adjacent round trip) — nothing in the app shell (sidebar, mobile drawer toggle)
+  // exists on the /onboarding route, so blindly waiting on either hangs forever.
+  for (let attempt = 0; attempt < 10; attempt++) {
+    if (/\/settings$/.test(page.url())) return
+
+    if (await skipOnboarding.isVisible().catch(() => false)) {
+      await skipOnboarding.click()
+      await expect(page).toHaveURL(/\/today$/, { timeout: 15_000 }).catch(() => {})
+      continue
+    }
+
+    // On the mobile viewport (Device B uses devices['Pixel 5']), the sidebar is
+    // replaced by a slide-out drawer (see MobileNav.tsx) that only renders its links
+    // once opened via the Topbar's "Open navigation" button.
+    if (await settingsLink.isVisible().catch(() => false)) {
+      await settingsLink.click()
+      await expect(page).toHaveURL(/\/settings$/, { timeout: 15_000 }).catch(() => {})
+      continue
+    }
+
+    if (await openNav.isVisible().catch(() => false)) {
+      await openNav.click()
+      continue
+    }
+
+    // Nothing recognizable yet (still loading, or the app shell hasn't mounted) —
+    // give it a beat and re-check rather than racing a locator that doesn't exist yet.
+    await page.waitForTimeout(1_000)
+  }
+
+  await expect(page).toHaveURL(/\/settings$/, { timeout: 15_000 })
+}
+
+/**
  * Clicks the auth modal's submit button and waits for the dialog to close (the app's
  * own signal that the API call actually succeeded — see `handleAuthSuccess`), retrying
  * on a transient client-side timeout.
@@ -123,10 +174,10 @@ export async function registerNewAccount(page: Page, email: string, password: st
   await passMigrationModalIfShown(page)
   // The newly-created account's own onboardingComplete is false, so the gate may
   // immediately redirect away from /settings — handle that, then confirm we're
-  // actually authenticated (a plain client-side nav back to /settings is safe now;
-  // no request is in flight any more).
+  // actually authenticated. Must be a client-side nav (see goToSettingsInApp) since
+  // the auth success that just happened kicked off a background sync cycle.
   await passOnboardingIfShown(page)
-  await page.goto('/settings')
+  await goToSettingsInApp(page)
   await expect(page.getByText(email)).toBeVisible({ timeout: 20_000 })
 }
 
@@ -144,19 +195,29 @@ export async function loginExistingAccount(page: Page, email: string, password: 
   await submitAuthModal(page, dialog, 'login', email, password)
   await passMigrationModalIfShown(page)
   await passOnboardingIfShown(page)
-  await page.goto('/settings')
+  await goToSettingsInApp(page)
   await expect(page.getByText(email)).toBeVisible({ timeout: 20_000 })
 }
 
 /** Clicks "Sync now" on Settings and waits for the cycle to actually finish (the button
- *  re-enables / status leaves "Syncing…") — a real UI-driven sync, not a bypass. */
+ *  re-enables / status leaves "Syncing…") — a real UI-driven sync, not a bypass.
+ *
+ *  Timeout is generous (180s): this sandbox has no local Postgres, so every sync cycle
+ *  round-trips to the real production Neon database (observed 5-10s per request even
+ *  for a single register/login — see SYNC_TEST_REPORT.md), and a first-time bootstrap
+ *  fans out across every synced entity type (18 as of Batch C, growing with each later
+ *  batch — see syncEngine.ts's BOOTSTRAP_CONCURRENCY) before its first push/pull. Even
+ *  with bounded concurrency, ceil(types / concurrency) request rounds at this
+ *  environment's latency add up — 90s turned out to be too tight once the type count
+ *  roughly doubled from where it was when that number was picked; sized up again with
+ *  room for the remaining modules rather than re-tuning after every batch. */
 export async function syncNow(page: Page) {
   await page.goto('/settings')
   const button = page.getByRole('button', { name: 'Sync now' })
   await button.click()
   // The button is disabled for the duration of the cycle (see AccountSection's `syncing`
   // state) — waiting for it to re-enable is a real condition, not an arbitrary sleep.
-  await expect(button).toBeEnabled({ timeout: 30_000 })
+  await expect(button).toBeEnabled({ timeout: 180_000 })
 }
 
 export async function xpValue(page: Page): Promise<number> {

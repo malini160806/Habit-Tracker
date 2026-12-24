@@ -2,7 +2,30 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, IsArray, IsIn, IsInt, IsObject, IsOptional, IsString, IsUUID, Min, ValidateNested } from 'class-validator';
 
-export const SYNC_ENTITY_TYPES = ['habit', 'habitCompletion', 'task', 'goal', 'project'] as const;
+export const SYNC_ENTITY_TYPES = [
+  'habit',
+  'habitCompletion',
+  'task',
+  'goal',
+  'project',
+  'journalEntry',
+  'note',
+  'book',
+  'vocabWord',
+  'waterLog',
+  'sleepLog',
+  'exerciseLog',
+  'wellnessLog',
+  'focusSession',
+  'dsaProblem',
+  'placementApplication',
+  'freelanceClient',
+  'freelanceProject',
+  'financeTransaction',
+  'achievement',
+  'visionBoard',
+  'visionCard',
+] as const;
 export const SYNC_OPERATIONS = ['CREATE', 'UPDATE', 'DELETE', 'UPSERT'] as const;
 
 export class PushMutationDto {

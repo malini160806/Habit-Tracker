@@ -4,8 +4,7 @@ import { z } from 'zod'
 import { Modal } from '@/components/ui/Modal'
 import { Button } from '@/components/ui/Button'
 import { Input, Label, ErrorText, Textarea } from '@/components/ui/Field'
-import { db } from '@/lib/db/db'
-import { createId } from '@/lib/utils/id'
+import { createNote } from '@/lib/actions/notesActions'
 import { useCurrentUserId } from '@/lib/hooks/useCurrentUser'
 import { useUiStore } from '@/lib/stores/uiStore'
 
@@ -25,10 +24,7 @@ export function QuickAddNoteModal({ open, onClose }: { open: boolean; onClose: (
 
   const onSubmit = async (values: FormValues) => {
     if (!userId) return
-    const now = new Date().toISOString()
-    await db.notes.add({
-      id: createId(), userId, title: values.title, content: values.content ?? '', tags: [], pinned: false, createdAt: now, updatedAt: now,
-    })
+    await createNote({ userId, title: values.title, content: values.content ?? '' })
     pushToast({ message: 'Note saved', variant: 'success' })
     reset({ title: '', content: '' })
     onClose()

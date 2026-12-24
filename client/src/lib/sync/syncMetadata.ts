@@ -38,14 +38,19 @@ export async function setLastSuccess(userId: string): Promise<void> {
   await db.syncMetadata.update(userId, { lastSuccessfulSyncAt: new Date().toISOString() })
 }
 
+/** Persists the pinned snapshot cursor plus which entity types still need bootstrapping
+ *  (each type is paginated to completion independently — see syncEngine.ts's
+ *  `runBootstrap`, which processes several types concurrently rather than one page at a
+ *  time across the whole account, to cut wall-clock time on a cold start). A crash/
+ *  reload mid-bootstrap resumes with only the still-remaining types, never re-fetching
+ *  ones already fully applied. */
 export async function setBootstrapProgress(
   userId: string,
-  progress: { cursorHint: number; nextEntityType: string | null; nextSkip: number },
+  progress: { cursorHint: number; remainingTypes: string[] },
 ): Promise<void> {
   await db.syncMetadata.update(userId, {
     bootstrapCursorHint: progress.cursorHint,
-    bootstrapNextEntityType: progress.nextEntityType ?? undefined,
-    bootstrapNextSkip: progress.nextSkip,
+    bootstrapRemainingTypes: progress.remainingTypes,
   })
 }
 
@@ -54,8 +59,7 @@ export async function completeBootstrap(userId: string, cursor: number): Promise
     bootstrapCompleted: true,
     lastCursor: cursor,
     bootstrapCursorHint: undefined,
-    bootstrapNextEntityType: undefined,
-    bootstrapNextSkip: undefined,
+    bootstrapRemainingTypes: undefined,
   })
 }
 

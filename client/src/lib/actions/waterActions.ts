@@ -2,11 +2,36 @@ import { db } from '../db/db'
 import { createId } from '../utils/id'
 import { awardXp, XP_REWARDS } from '../xp'
 import { todayKey } from '../utils/dates'
+import { enqueueMutation } from '../sync/syncQueue'
+import { getDeviceId } from '../sync/deviceId'
+import { requestSync } from '../sync/syncManager'
 
 export const GLASS_ML = 250
 
+function isSyncable(userId: string): boolean {
+  return !userId.startsWith('guest-')
+}
+
 export async function logWater(userId: string, amountMl: number, date = todayKey()): Promise<{ xpAwarded: number; total: number }> {
-  await db.waterLogs.add({ id: createId(), userId, date, amountMl, loggedAt: new Date().toISOString() })
+  const log = { id: createId(), userId, date, amountMl, loggedAt: new Date().toISOString(), version: 1 }
+
+  if (isSyncable(userId)) {
+    await db.transaction('rw', [db.waterLogs, db.syncQueue], async () => {
+      await db.waterLogs.add(log)
+      await enqueueMutation({
+        userId,
+        deviceId: getDeviceId(),
+        entityType: 'waterLog',
+        entityId: log.id,
+        operation: 'CREATE',
+        payload: log as unknown as Record<string, unknown>,
+      })
+    })
+    requestSync('water-log')
+  } else {
+    await db.waterLogs.add(log)
+  }
+
   const total = await todayTotal(userId, date)
 
   const profile = await db.userProfiles.get(userId)
@@ -22,7 +47,26 @@ export async function logWater(userId: string, amountMl: number, date = todayKey
 export async function removeLastWaterLog(userId: string, date = todayKey()): Promise<void> {
   const logs = await db.waterLogs.where({ userId, date }).sortBy('loggedAt')
   const last = logs[logs.length - 1]
-  if (last) await db.waterLogs.delete(last.id)
+  if (!last) return
+  const baseVersion = last.version ?? 1
+
+  if (isSyncable(userId)) {
+    await db.transaction('rw', [db.waterLogs, db.syncQueue], async () => {
+      await db.waterLogs.delete(last.id)
+      await enqueueMutation({
+        userId,
+        deviceId: getDeviceId(),
+        entityType: 'waterLog',
+        entityId: last.id,
+        operation: 'DELETE',
+        payload: {},
+        baseVersion,
+      })
+    })
+    requestSync('water-log-delete')
+  } else {
+    await db.waterLogs.delete(last.id)
+  }
 }
 
 export async function todayTotal(userId: string, date = todayKey()): Promise<number> {

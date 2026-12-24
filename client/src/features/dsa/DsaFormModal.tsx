@@ -5,8 +5,7 @@ import { addDays } from 'date-fns'
 import { Modal } from '@/components/ui/Modal'
 import { Button } from '@/components/ui/Button'
 import { Input, Label, Select, Textarea, ErrorText } from '@/components/ui/Field'
-import { db } from '@/lib/db/db'
-import { createId } from '@/lib/utils/id'
+import { createDsaProblem, updateDsaProblem } from '@/lib/actions/dsaActions'
 import { useCurrentUserId } from '@/lib/hooks/useCurrentUser'
 import { useUiStore } from '@/lib/stores/uiStore'
 import type { DsaProblem } from '@/lib/db/types'
@@ -37,11 +36,11 @@ export function DsaFormModal({ open, onClose, problem }: { open: boolean; onClos
   const onSubmit = async (values: FormValues) => {
     if (!userId) return
     if (problem) {
-      await db.dsaProblems.update(problem.id, values)
+      await updateDsaProblem(problem.id, values)
       pushToast({ message: 'Problem updated', variant: 'success' })
     } else {
-      await db.dsaProblems.add({
-        id: createId(), userId, attempts: values.solved ? 1 : 0, createdAt: new Date().toISOString(),
+      await createDsaProblem({
+        userId, attempts: values.solved ? 1 : 0,
         nextRevisionAt: values.solved ? addDays(new Date(), 3).toISOString().slice(0, 10) : undefined,
         ...values,
       })
