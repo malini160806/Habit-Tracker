@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Cloud, CloudOff, LogOut, Download, RefreshCw, AlertTriangle, CheckCircle2, WifiOff } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { Cloud, CloudOff, LogOut, RefreshCw, AlertTriangle, CheckCircle2, WifiOff } from 'lucide-react'
 import { Card } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { Modal } from '@/components/ui/Modal'
@@ -9,30 +10,26 @@ import { useUiStore } from '@/lib/stores/uiStore'
 import { apiEnabled } from '@/lib/api/client'
 import { register, login, logout, type ServerUser } from '@/lib/api/authApi'
 import { ApiError, ApiNetworkError } from '@/lib/api/client'
-import { ensureLocalProfileForAccount } from '@/lib/auth/accountSync'
-import { summarizeGuestData, uploadGuestData, reownLocalData, migrateGenericGuestData, type GuestDataSummary, type MigrationResult } from '@/lib/api/syncApi'
-import { exportBackup } from '@/lib/actions/backupActions'
 import { createGuestUser } from '@/lib/db/seed'
-import { todayKey } from '@/lib/utils/dates'
 import { useSyncStore, syncNow } from '@/lib/sync/syncManager'
 import { retryAllFailed } from '@/lib/sync/syncQueue'
 import { listPendingConflicts, resolveKeepLocal, resolveKeepServer } from '@/lib/sync/syncConflicts'
 import { getDeviceId } from '@/lib/sync/deviceId'
+import { useAuthSuccess } from '@/lib/auth/useAuthSuccess'
+import { MigrationModal } from './MigrationModal'
 import type { SyncConflictRow } from '@/lib/db/types'
 
 type AuthMode = 'login' | 'register'
 
 export function AccountSection() {
-  const userId = useSessionStore((s) => s.userId)
   const isAuthenticated = useSessionStore((s) => s.isAuthenticated)
   const email = useSessionStore((s) => s.email)
-  const setAuthenticated = useSessionStore((s) => s.setAuthenticated)
   const clearSession = useSessionStore((s) => s.clearSession)
   const pushToast = useUiStore((s) => s.pushToast)
 
   const [authModalOpen, setAuthModalOpen] = useState(false)
-  const [migration, setMigration] = useState<{ guestUserId: string; summary: GuestDataSummary; newUser: ServerUser } | null>(null)
   const [loggingOut, setLoggingOut] = useState(false)
+  const { migration, clearMigration, handleAuthSuccess } = useAuthSuccess()
 
   if (!apiEnabled) {
     return (
@@ -45,22 +42,9 @@ export function AccountSection() {
     )
   }
 
-  async function handleAuthSuccess(newUser: ServerUser) {
-    const priorUserId = userId
-    const wasGuest = Boolean(priorUserId?.startsWith('guest-'))
+  async function handleAuthSuccessAndCloseModal(newUser: ServerUser) {
     setAuthModalOpen(false)
-
-    if (wasGuest && priorUserId) {
-      const summary = await summarizeGuestData(priorUserId)
-      if (summary.hasData) {
-        setMigration({ guestUserId: priorUserId, summary, newUser })
-        return
-      }
-    }
-
-    await ensureLocalProfileForAccount(newUser)
-    setAuthenticated(newUser.id, newUser.email)
-    pushToast({ message: `Welcome, ${newUser.name}!`, variant: 'success' })
+    await handleAuthSuccess(newUser)
   }
 
   async function handleLogout() {
@@ -107,19 +91,23 @@ export function AccountSection() {
               Your data stays on this device as a guest. Create an account to back it up to the cloud and
               use it on other devices.
             </p>
-            <Button size="sm" onClick={() => setAuthModalOpen(true)}>Log in or create account</Button>
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" onClick={() => setAuthModalOpen(true)}>Log in or create account</Button>
+              <Link to="/register"><Button variant="secondary" size="sm">Open registration page</Button></Link>
+              <Link to="/login"><Button variant="secondary" size="sm">Open sign-in page</Button></Link>
+            </div>
           </div>
         )}
       </Card>
 
-      <AuthModal open={authModalOpen} onClose={() => setAuthModalOpen(false)} onSuccess={handleAuthSuccess} />
+      <AuthModal open={authModalOpen} onClose={() => setAuthModalOpen(false)} onSuccess={handleAuthSuccessAndCloseModal} />
 
       {migration && (
         <MigrationModal
           guestUserId={migration.guestUserId}
           summary={migration.summary}
           newUser={migration.newUser}
-          onDone={() => setMigration(null)}
+          onDone={clearMigration}
         />
       )}
     </>
@@ -348,109 +336,3 @@ function AuthModal({ open, onClose, onSuccess }: { open: boolean; onClose: () =>
   )
 }
 
-function MigrationModal({
-  guestUserId,
-  summary,
-  newUser,
-  onDone,
-}: {
-  guestUserId: string
-  summary: GuestDataSummary
-  newUser: ServerUser
-  onDone: () => void
-}) {
-  const setAuthenticated = useSessionStore((s) => s.setAuthenticated)
-  const pushToast = useUiStore((s) => s.pushToast)
-  const [busy, setBusy] = useState(false)
-  const [result, setResult] = useState<MigrationResult | null>(null)
-  const [otherMigrated, setOtherMigrated] = useState(0)
-  const [error, setError] = useState<string | null>(null)
-
-  async function finishWithoutImport() {
-    await ensureLocalProfileForAccount(newUser)
-    setAuthenticated(newUser.id, newUser.email)
-    onDone()
-  }
-
-  async function handleBackup() {
-    const blob = await exportBackup(guestUserId)
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `lifeos-backup-${todayKey()}.json`
-    a.click()
-    URL.revokeObjectURL(url)
-  }
-
-  async function handleImport() {
-    setBusy(true)
-    setError(null)
-    try {
-      const uploadResult = await uploadGuestData(guestUserId)
-      // Only re-scope local rows to the new account once the upload is confirmed —
-      // if it fails, the guest's local data is completely untouched and retryable.
-      await reownLocalData(guestUserId, newUser.id)
-      // Every other module (goals, journal, water logs, etc.) re-owns + enqueues
-      // through the normal sync queue — see migrateGenericGuestData's doc comment.
-      // A partial failure here just leaves those rows as ordinary pending mutations
-      // under the new account, retryable the same way any other pending change is.
-      const generic = await migrateGenericGuestData(guestUserId, newUser.id)
-      setOtherMigrated(generic.migrated)
-      await ensureLocalProfileForAccount(newUser)
-      setAuthenticated(newUser.id, newUser.email)
-      setResult(uploadResult)
-      pushToast({ message: 'Your data is now synced to your account.', variant: 'success' })
-    } catch (err) {
-      setError(
-        err instanceof ApiNetworkError
-          ? 'Could not reach the server — your local data is untouched. You can try again from Settings.'
-          : 'Import failed — your local data is untouched and nothing was lost.',
-      )
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  if (result) {
-    return (
-      <Modal open onClose={onDone} title="Import complete">
-        <div className="space-y-2 text-[13px]">
-          <p>{result.habits.imported} habit(s) and {result.tasks.imported} task(s) synced to your account.</p>
-          <p style={{ color: 'var(--color-text-secondary)' }}>{result.completions.imported} day(s) of habit history restored.</p>
-          {otherMigrated > 0 && (
-            <p style={{ color: 'var(--color-text-secondary)' }}>{otherMigrated} other record(s) (goals, journal, water, finance, and more) queued to sync.</p>
-          )}
-          <Button className="w-full mt-2" onClick={onDone}>Done</Button>
-        </div>
-      </Modal>
-    )
-  }
-
-  return (
-    <Modal open onClose={() => void finishWithoutImport().then(onDone)} title="Import your local data?">
-      <div className="space-y-3 text-[13px]">
-        <p style={{ color: 'var(--color-text-secondary)' }}>
-          This device has local data from before you signed in. Bring it into your new account?
-        </p>
-        <ul className="rounded-lg border p-3 space-y-1" style={{ borderColor: 'var(--color-border)', background: 'var(--color-bg-secondary)' }}>
-          <li>{summary.habits} habit(s)</li>
-          <li>{summary.completions} day(s) of completion history</li>
-          <li>{summary.tasks} task(s)</li>
-          {summary.otherRecords > 0 && <li>{summary.otherRecords} other record(s) across your other modules</li>}
-        </ul>
-        <ErrorText>{error ?? undefined}</ErrorText>
-        <div className="flex gap-2">
-          <Button variant="secondary" size="sm" onClick={handleBackup}><Download className="h-3.5 w-3.5" /> Download backup first</Button>
-        </div>
-        <div className="flex gap-2 pt-1">
-          <Button variant="secondary" className="flex-1" onClick={() => void finishWithoutImport().then(onDone)} disabled={busy}>
-            Skip
-          </Button>
-          <Button className="flex-1" onClick={handleImport} disabled={busy}>
-            {busy ? 'Importing…' : 'Import my data'}
-          </Button>
-        </div>
-      </div>
-    </Modal>
-  )
-}

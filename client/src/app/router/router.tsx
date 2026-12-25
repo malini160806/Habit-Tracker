@@ -6,6 +6,8 @@ import { RootRedirect } from './RootRedirect'
 import { OnboardingGate } from './OnboardingGate'
 import { ChunkErrorBoundary } from './ChunkErrorBoundary'
 
+const AuthPage = lazy(() => import('@/features/auth/AuthPage').then((m) => ({ default: m.AuthPage })))
+
 const TodayPage = lazy(() => import('@/features/dashboard/TodayPage'))
 const WeekPage = lazy(() => import('@/features/calendar/WeekPage'))
 const CalendarPage = lazy(() => import('@/features/calendar/CalendarPage'))
@@ -52,6 +54,8 @@ export function AppRouter() {
         <Routes>
           <Route path="/" element={<RootRedirect />} />
           <Route path="/onboarding" element={<OnboardingPage />} />
+          <Route path="/register" element={<AuthPage mode="register" />} />
+          <Route path="/login" element={<AuthPage mode="login" />} />
           <Route element={<OnboardingGate />}>
             <Route element={<AppLayout />}>
               <Route path="/today" element={<TodayPage />} />
