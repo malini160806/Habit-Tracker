@@ -4,6 +4,7 @@ import { AppLayout } from '../layout/AppLayout'
 import { CardSkeleton } from '@/components/ui/Skeleton'
 import { RootRedirect } from './RootRedirect'
 import { OnboardingGate } from './OnboardingGate'
+import { ChunkErrorBoundary } from './ChunkErrorBoundary'
 
 const TodayPage = lazy(() => import('@/features/dashboard/TodayPage'))
 const WeekPage = lazy(() => import('@/features/calendar/WeekPage'))
@@ -46,44 +47,46 @@ function PageFallback() {
 
 export function AppRouter() {
   return (
-    <Suspense fallback={<PageFallback />}>
-      <Routes>
-        <Route path="/" element={<RootRedirect />} />
-        <Route path="/onboarding" element={<OnboardingPage />} />
-        <Route element={<OnboardingGate />}>
-          <Route element={<AppLayout />}>
-            <Route path="/today" element={<TodayPage />} />
-            <Route path="/week" element={<WeekPage />} />
-            <Route path="/calendar" element={<CalendarPage />} />
-            <Route path="/annual" element={<AnnualOverviewPage />} />
-            <Route path="/tasks" element={<TasksPage />} />
-            <Route path="/habits" element={<HabitsPage />} />
-            <Route path="/focus" element={<FocusPage />} />
-            <Route path="/goals" element={<GoalsPage />} />
-            <Route path="/projects" element={<ProjectsPage />} />
-            <Route path="/garden" element={<GardenPage />} />
-            <Route path="/forest" element={<ForestPage />} />
-            <Route path="/bookshelf" element={<BookshelfPage />} />
-            <Route path="/learning" element={<LearningPage />} />
-            <Route path="/journal" element={<JournalPage />} />
-            <Route path="/vision-board" element={<VisionBoardPage />} />
-            <Route path="/health" element={<HealthPage />} />
-            <Route path="/mood" element={<MoodPage />} />
-            <Route path="/meditation" element={<MeditationPage />} />
-            <Route path="/sleep" element={<SleepPage />} />
-            <Route path="/dsa" element={<DsaPage />} />
-            <Route path="/placement" element={<PlacementPage />} />
-            <Route path="/skills" element={<SkillsPage />} />
-            <Route path="/freelancing" element={<FreelancingPage />} />
-            <Route path="/finance" element={<FinancePage />} />
-            <Route path="/notes" element={<NotesPage />} />
-            <Route path="/analytics" element={<AnalyticsPage />} />
-            <Route path="/achievements" element={<AchievementsPage />} />
-            <Route path="/settings" element={<SettingsPage />} />
+    <ChunkErrorBoundary>
+      <Suspense fallback={<PageFallback />}>
+        <Routes>
+          <Route path="/" element={<RootRedirect />} />
+          <Route path="/onboarding" element={<OnboardingPage />} />
+          <Route element={<OnboardingGate />}>
+            <Route element={<AppLayout />}>
+              <Route path="/today" element={<TodayPage />} />
+              <Route path="/week" element={<WeekPage />} />
+              <Route path="/calendar" element={<CalendarPage />} />
+              <Route path="/annual" element={<AnnualOverviewPage />} />
+              <Route path="/tasks" element={<TasksPage />} />
+              <Route path="/habits" element={<HabitsPage />} />
+              <Route path="/focus" element={<FocusPage />} />
+              <Route path="/goals" element={<GoalsPage />} />
+              <Route path="/projects" element={<ProjectsPage />} />
+              <Route path="/garden" element={<GardenPage />} />
+              <Route path="/forest" element={<ForestPage />} />
+              <Route path="/bookshelf" element={<BookshelfPage />} />
+              <Route path="/learning" element={<LearningPage />} />
+              <Route path="/journal" element={<JournalPage />} />
+              <Route path="/vision-board" element={<VisionBoardPage />} />
+              <Route path="/health" element={<HealthPage />} />
+              <Route path="/mood" element={<MoodPage />} />
+              <Route path="/meditation" element={<MeditationPage />} />
+              <Route path="/sleep" element={<SleepPage />} />
+              <Route path="/dsa" element={<DsaPage />} />
+              <Route path="/placement" element={<PlacementPage />} />
+              <Route path="/skills" element={<SkillsPage />} />
+              <Route path="/freelancing" element={<FreelancingPage />} />
+              <Route path="/finance" element={<FinancePage />} />
+              <Route path="/notes" element={<NotesPage />} />
+              <Route path="/analytics" element={<AnalyticsPage />} />
+              <Route path="/achievements" element={<AchievementsPage />} />
+              <Route path="/settings" element={<SettingsPage />} />
+            </Route>
           </Route>
-        </Route>
-        <Route path="*" element={<Navigate to="/today" replace />} />
-      </Routes>
-    </Suspense>
+          <Route path="*" element={<Navigate to="/today" replace />} />
+        </Routes>
+      </Suspense>
+    </ChunkErrorBoundary>
   )
 }

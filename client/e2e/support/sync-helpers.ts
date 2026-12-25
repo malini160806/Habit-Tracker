@@ -47,28 +47,60 @@ async function passMigrationModalIfShown(page: Page) {
   }
 }
 
+/** Route path -> the exact accessible name of its sidebar/drawer nav link (see
+ *  navConfig.ts) — used by `goToRouteInApp` below. */
+const NAV_LABEL_FOR_ROUTE: Record<string, string> = {
+  '/today': 'Today',
+  '/tasks': 'Tasks',
+  '/habits': 'Habits',
+  '/goals': 'Goals',
+  '/projects': 'Projects',
+  '/settings': 'Settings',
+}
+
 /**
- * Navigates to /settings via the sidebar's client-side route link (react-router
- * `NavLink`), not `page.goto()`. This matters right after an auth success: logging in
- * or registering triggers a background sync cycle (Bootstrap's post-auth effect — see
- * SYNC_ARCHITECTURE.md), and `page.goto()` performs a real browser navigation that
- * tears down the whole JS realm, silently killing that cycle mid-flight before it can
- * even make its first network call (confirmed live: the cycle's very first log line
- * fires, then nothing — no error, no further requests, because there's no page left to
- * run the rest of the async function). A real user clicking a sidebar link never has
- * this problem; only a hard reload does. No-ops if already on /settings. */
-async function goToSettingsInApp(page: Page) {
-  const settingsLink = page.getByRole('link', { name: 'Settings', exact: true })
+ * Navigates to `path` via the sidebar's (or, on mobile, the drawer's) client-side
+ * route link (react-router `NavLink`), never `page.goto()`. This matters any time a
+ * background sync cycle may already be running (Bootstrap's post-auth effect, or a
+ * prior `syncNow()` — see SYNC_ARCHITECTURE.md): `page.goto()` performs a real browser
+ * navigation that tears down the whole JS realm — including the in-memory access token
+ * and the single-flight refresh mutex in `client.ts` — silently killing any in-flight
+ * cycle and, worse, racing the next page load's own fresh `/auth/refresh` call against
+ * the server's single-use rotating refresh-token cookie. Confirmed via a Playwright
+ * trace: every one of these helpers originally called `page.goto()` on every
+ * invocation, so a test doing `createHabit` -> `expectHabitVisible` -> `syncNow` fired
+ * three hard reloads within ~3 seconds, each its own independent refresh attempt; one
+ * attempt's response got lost after the server had already rotated the token, which
+ * permanently 401'd every later refresh for that session (the proximate cause of the
+ * "Sync now" button hanging for the full 180s timeout in Scenario 2). A real user
+ * clicking a sidebar link never has this problem; only a hard reload does. No-ops if
+ * already on `path`. */
+export async function goToRouteInApp(page: Page, path: string) {
+  const linkName = NAV_LABEL_FOR_ROUTE[path]
+  if (!linkName) throw new Error(`goToRouteInApp: no nav label registered for ${path}`)
+
+  // .first(): on mobile, AppLayout's always-visible bottom tab bar (Today/Tasks/
+  // Habits/Garden — see MOBILE_TABS) duplicates some of these as a second, separate
+  // link with the same accessible name. Without this, a route that's on the bottom
+  // bar AND the slide-out drawer happens to be open (or still mid-close-animation)
+  // resolves to two elements — a strict-mode violation that `.isVisible().catch(() =>
+  // false)` below silently swallows as "not visible," so the loop never takes the
+  // click branch and just re-clicks "Open navigation" forever (confirmed via trace:
+  // stuck on /goals trying to reach /today, screenshotted with the drawer open and a
+  // perfectly clickable "Today" link visible in it). `.first()` also means a bottom-
+  // tab route no longer needs the drawer opened at all.
+  const routeLink = page.getByRole('link', { name: linkName, exact: true }).first()
   const openNav = page.getByRole('button', { name: 'Open navigation' })
   const skipOnboarding = page.getByText('Skip for now')
+  const routeRe = new RegExp(`${path}$`)
 
-  // Bounded retry rather than a single check: the caller already passed through
-  // passOnboardingIfShown, but onboarding can legitimately still be showing a beat
-  // longer under elevated backend latency (its own skip click triggers another auth-
-  // adjacent round trip) — nothing in the app shell (sidebar, mobile drawer toggle)
-  // exists on the /onboarding route, so blindly waiting on either hangs forever.
+  // Bounded retry rather than a single check: onboarding can legitimately still be
+  // showing a beat longer under elevated backend latency (its own skip click triggers
+  // another auth-adjacent round trip) — nothing in the app shell (sidebar, mobile
+  // drawer toggle) exists on the /onboarding route, so blindly waiting on either hangs
+  // forever.
   for (let attempt = 0; attempt < 10; attempt++) {
-    if (/\/settings$/.test(page.url())) return
+    if (routeRe.test(page.url())) return
 
     if (await skipOnboarding.isVisible().catch(() => false)) {
       await skipOnboarding.click()
@@ -79,14 +111,22 @@ async function goToSettingsInApp(page: Page) {
     // On the mobile viewport (Device B uses devices['Pixel 5']), the sidebar is
     // replaced by a slide-out drawer (see MobileNav.tsx) that only renders its links
     // once opened via the Topbar's "Open navigation" button.
-    if (await settingsLink.isVisible().catch(() => false)) {
-      await settingsLink.click()
-      await expect(page).toHaveURL(/\/settings$/, { timeout: 15_000 }).catch(() => {})
+    if (await routeLink.isVisible().catch(() => false)) {
+      await routeLink.click()
+      await expect(page).toHaveURL(routeRe, { timeout: 15_000 }).catch(() => {})
       continue
     }
 
     if (await openNav.isVisible().catch(() => false)) {
-      await openNav.click()
+      // On mobile, the drawer we just closed (a prior call's routeLink click, above)
+      // is still playing its exit animation (see MobileNav.tsx's AnimatePresence) —
+      // its fullscreen backdrop stays in the DOM, covering this exact button, for a
+      // few hundred ms after React's `open` state already flipped to false. Clicking
+      // through an un-actionable target with no timeout here waited on Playwright's
+      // default (unbounded for this suite) actionability retry until the whole test
+      // timed out. Bound it and fall through to the loop's own backoff instead, which
+      // gives the animation time to finish before the next attempt.
+      await openNav.click({ timeout: 5_000 }).catch(() => {})
       continue
     }
 
@@ -95,7 +135,7 @@ async function goToSettingsInApp(page: Page) {
     await page.waitForTimeout(1_000)
   }
 
-  await expect(page).toHaveURL(/\/settings$/, { timeout: 15_000 })
+  await expect(page).toHaveURL(routeRe, { timeout: 15_000 })
 }
 
 /**
@@ -124,9 +164,8 @@ async function submitAuthModal(
   password: string,
   attempts = 3,
 ) {
-  let currentMode = mode
   for (let i = 0; i < attempts; i++) {
-    const buttonName = currentMode === 'register' ? 'Create account' : 'Log in'
+    const buttonName = mode === 'register' ? 'Create account' : 'Log in'
     await dialog.getByRole('button', { name: buttonName }).click()
     const closed = await dialog
       .waitFor({ state: 'hidden', timeout: 30_000 })
@@ -134,14 +173,22 @@ async function submitAuthModal(
       .catch(() => false)
     if (closed) return
 
-    if (currentMode === 'register' && (await dialog.getByText('already exists').isVisible().catch(() => false))) {
+    if (mode === 'register' && (await dialog.getByText('already exists').isVisible().catch(() => false))) {
       // The first attempt's write actually landed server-side despite the client timing
       // out — switch to logging in with the same credentials instead of retrying register.
       await dialog.getByText('Already have an account? Log in').click()
-      await dialog.locator('input[type="email"]').fill(email)
-      await dialog.locator('input[type="password"]').fill(password)
-      currentMode = 'login'
-      continue
+      const loginDialog = page.getByRole('dialog', { name: 'Log in' })
+      await loginDialog.locator('input[type="email"]').fill(email)
+      await loginDialog.locator('input[type="password"]').fill(password)
+      // Recurse with a FRESH attempts budget rather than `continue`-ing the same loop:
+      // under real connection-pool pressure, discovering "already exists" can itself
+      // take more than one register attempt (confirmed live: a transient 500, then a
+      // client-side timeout, before the third and FINAL attempt finally surfaced the
+      // real 409 conflict) — by which point `continue` had already consumed the loop's
+      // last iteration just to detect the conflict, so it exited having never once
+      // attempted the login submit at all. No request, no error, no closed dialog —
+      // the caller's later "are we authenticated" check simply failed instead.
+      return submitAuthModal(page, loginDialog, 'login', email, password, attempts)
     }
     if (i === attempts - 1) {
       throw new Error(`Auth modal never closed after ${attempts} attempts (last mode: ${currentMode}) — see error text on page for the underlying failure.`)
@@ -177,7 +224,7 @@ export async function registerNewAccount(page: Page, email: string, password: st
   // actually authenticated. Must be a client-side nav (see goToSettingsInApp) since
   // the auth success that just happened kicked off a background sync cycle.
   await passOnboardingIfShown(page)
-  await goToSettingsInApp(page)
+  await goToRouteInApp(page, '/settings')
   await expect(page.getByText(email)).toBeVisible({ timeout: 20_000 })
 }
 
@@ -195,7 +242,7 @@ export async function loginExistingAccount(page: Page, email: string, password: 
   await submitAuthModal(page, dialog, 'login', email, password)
   await passMigrationModalIfShown(page)
   await passOnboardingIfShown(page)
-  await goToSettingsInApp(page)
+  await goToRouteInApp(page, '/settings')
   await expect(page.getByText(email)).toBeVisible({ timeout: 20_000 })
 }
 
@@ -212,7 +259,7 @@ export async function loginExistingAccount(page: Page, email: string, password: 
  *  roughly doubled from where it was when that number was picked; sized up again with
  *  room for the remaining modules rather than re-tuning after every batch. */
 export async function syncNow(page: Page) {
-  await page.goto('/settings')
+  await goToRouteInApp(page, '/settings')
   const button = page.getByRole('button', { name: 'Sync now' })
   await button.click()
   // The button is disabled for the duration of the cycle (see AccountSection's `syncing`
@@ -220,11 +267,40 @@ export async function syncNow(page: Page) {
   await expect(button).toBeEnabled({ timeout: 180_000 })
 }
 
-export async function xpValue(page: Page): Promise<number> {
-  await page.goto('/today')
-  const text = await page.getByText(/\d+ XP/).first().textContent()
-  const match = text?.match(/(\d+) XP/)
+async function readXpOnce(page: Page): Promise<number> {
+  await goToRouteInApp(page, '/today')
+  // Anchored to the WHOLE element text ("60 XP", nothing else) rather than a bare
+  // substring match — "All daily habits complete! +50 XP" (the bonus toast) and any
+  // "XP earned" label also satisfy a loose /\d+ XP/ substring, and `.first()` can land
+  // on whichever happens to match first in DOM order. The canonical total renders as
+  // exactly "{user.xp} XP" in both TodayPage.tsx and the desktop Sidebar.
+  const text = await page.getByText(/^\d+ XP$/).first().textContent()
+  const match = text?.match(/^(\d+) XP$/)
   return match ? Number(match[1]) : NaN
+}
+
+/**
+ * Reads the displayed total XP, waiting for it to settle rather than trusting the very
+ * first read. A single habit/goal completion can chain multiple async XP awards (e.g.
+ * `toggleHabitCompletion` applies the per-habit award AND, same call, a "complete all
+ * daily habits" bonus — see habitActions.ts's `maybeAwardAllHabitsBonus`) that land as
+ * separate Dexie writes a beat apart; `click()` only waits for the DOM event to
+ * dispatch, not for the async handler chain behind it to finish. Reading too early
+ * captured only the first award and asserted against it, when the real post-settle
+ * total (confirmed correct server-side via a cross-device sync) included both —
+ * confirmed live: a habit's lone completion read back 10 immediately after toggling,
+ * then 60 moments later once the bonus landed. Returns once two consecutive reads
+ * agree, or the last read value if it never stabilizes within the timeout. */
+export async function xpValue(page: Page, timeoutMs = 10_000): Promise<number> {
+  const deadline = Date.now() + timeoutMs
+  let previous = await readXpOnce(page)
+  while (Date.now() < deadline) {
+    await page.waitForTimeout(400)
+    const current = await readXpOnce(page)
+    if (current === previous) return current
+    previous = current
+  }
+  return previous
 }
 
 // ---------------------------------------------------------------------------
@@ -232,7 +308,7 @@ export async function xpValue(page: Page): Promise<number> {
 // ---------------------------------------------------------------------------
 
 export async function createHabit(page: Page, name: string) {
-  await page.goto('/habits')
+  await goToRouteInApp(page, '/habits')
   await page.getByRole('button', { name: 'New habit' }).click()
   const dialog = page.getByRole('dialog', { name: 'New habit' })
   await dialog.locator('input').first().fill(name)
@@ -245,19 +321,26 @@ function habitCard(page: Page, name: string) {
 }
 
 export async function expectHabitVisible(page: Page, name: string, timeout = 20_000) {
-  await page.goto('/habits')
+  await goToRouteInApp(page, '/habits')
   await expect(habitCard(page, name)).toBeVisible({ timeout })
 }
 
 export async function toggleHabit(page: Page, name: string) {
-  await page.goto('/habits')
+  await goToRouteInApp(page, '/habits')
   const card = habitCard(page, name)
   await expect(card).toBeVisible()
-  await card.getByRole('button', { name: 'Toggle complete' }).click()
+  const toggleBtn = card.getByRole('button', { name: 'Toggle complete' })
+  const styleBefore = await toggleBtn.getAttribute('style')
+  await toggleBtn.click()
+  // The click dispatches the event but doesn't wait for the resulting optimistic local
+  // write + re-render to land — `isHabitDone` right after this call used to read a
+  // plain (non-retrying) attribute and could catch the pre-toggle style. Wait for the
+  // inline style to actually change before returning.
+  await expect(toggleBtn).not.toHaveAttribute('style', styleBefore ?? '')
 }
 
 export async function isHabitDone(page: Page, name: string): Promise<boolean> {
-  await page.goto('/habits')
+  await goToRouteInApp(page, '/habits')
   const card = habitCard(page, name)
   await expect(card).toBeVisible()
   const style = await card.getByRole('button', { name: 'Toggle complete' }).getAttribute('style')
@@ -270,7 +353,7 @@ export async function isHabitDone(page: Page, name: string): Promise<boolean> {
 // ---------------------------------------------------------------------------
 
 export async function createTask(page: Page, title: string) {
-  await page.goto('/tasks')
+  await goToRouteInApp(page, '/tasks')
   await page.getByRole('button', { name: 'New task' }).click()
   const dialog = page.getByRole('dialog', { name: 'New task' })
   await dialog.locator('input').first().fill(title)
@@ -283,13 +366,13 @@ function taskRow(page: Page, title: string) {
 }
 
 export async function expectTaskVisible(page: Page, title: string, opts: { filter?: 'today' | 'completed'; timeout?: number } = {}) {
-  await page.goto('/tasks')
+  await goToRouteInApp(page, '/tasks')
   if (opts.filter) await page.getByRole('button', { name: opts.filter, exact: true }).click()
   await expect(taskRow(page, title)).toBeVisible({ timeout: opts.timeout ?? 20_000 })
 }
 
 export async function toggleTask(page: Page, title: string) {
-  await page.goto('/tasks')
+  await goToRouteInApp(page, '/tasks')
   await page.getByRole('button', { name: 'today', exact: true }).click()
   const row = taskRow(page, title)
   await expect(row).toBeVisible()
@@ -297,7 +380,7 @@ export async function toggleTask(page: Page, title: string) {
 }
 
 export async function editTaskTitle(page: Page, oldTitle: string, newTitle: string) {
-  await page.goto('/tasks')
+  await goToRouteInApp(page, '/tasks')
   const row = taskRow(page, oldTitle)
   await expect(row).toBeVisible()
   await row.getByText(oldTitle).click()
@@ -309,7 +392,7 @@ export async function editTaskTitle(page: Page, oldTitle: string, newTitle: stri
 }
 
 export async function deleteTask(page: Page, title: string) {
-  await page.goto('/tasks')
+  await goToRouteInApp(page, '/tasks')
   const row = taskRow(page, title)
   await expect(row).toBeVisible()
   await row.locator('button').last().click()
@@ -317,7 +400,7 @@ export async function deleteTask(page: Page, title: string) {
 }
 
 export async function expectTaskAbsent(page: Page, title: string, timeout = 20_000) {
-  await page.goto('/tasks')
+  await goToRouteInApp(page, '/tasks')
   await expect(taskRow(page, title)).toBeHidden({ timeout })
 }
 
@@ -326,7 +409,7 @@ export async function expectTaskAbsent(page: Page, title: string, timeout = 20_0
 // ---------------------------------------------------------------------------
 
 export async function createGoal(page: Page, title: string, targetValue = 1, unit = 'done') {
-  await page.goto('/goals')
+  await goToRouteInApp(page, '/goals')
   await page.getByRole('button', { name: 'New goal' }).click()
   const dialog = page.getByRole('dialog', { name: 'New goal' })
   await dialog.locator('input').first().fill(title)
@@ -341,19 +424,19 @@ function goalCard(page: Page, title: string) {
 }
 
 export async function expectGoalVisible(page: Page, title: string, timeout = 20_000) {
-  await page.goto('/goals')
+  await goToRouteInApp(page, '/goals')
   await expect(goalCard(page, title)).toBeVisible({ timeout })
 }
 
 export async function bumpGoal(page: Page, title: string, delta: 1 | -1) {
-  await page.goto('/goals')
+  await goToRouteInApp(page, '/goals')
   const card = goalCard(page, title)
   await expect(card).toBeVisible()
   await card.getByRole('button', { name: delta === 1 ? '+1' : '-1' }).click()
 }
 
 export async function goalProgressText(page: Page, title: string): Promise<string> {
-  await page.goto('/goals')
+  await goToRouteInApp(page, '/goals')
   const card = goalCard(page, title)
   await expect(card).toBeVisible()
   return (await card.locator('p', { hasText: '/' }).first().textContent()) ?? ''
@@ -364,7 +447,7 @@ export async function goalProgressText(page: Page, title: string): Promise<strin
 // ---------------------------------------------------------------------------
 
 export async function createProject(page: Page, title: string) {
-  await page.goto('/projects')
+  await goToRouteInApp(page, '/projects')
   await page.getByRole('button', { name: 'New project' }).click()
   const dialog = page.getByRole('dialog', { name: 'New project' })
   await dialog.locator('input').first().fill(title)
@@ -373,12 +456,12 @@ export async function createProject(page: Page, title: string) {
 }
 
 export async function expectProjectVisible(page: Page, title: string, timeout = 20_000) {
-  await page.goto('/projects')
+  await goToRouteInApp(page, '/projects')
   await expect(page.getByText(title, { exact: true })).toBeVisible({ timeout })
 }
 
 export async function setProjectStatus(page: Page, title: string, status: 'planning' | 'in-progress' | 'review' | 'done') {
-  await page.goto('/projects')
+  await goToRouteInApp(page, '/projects')
   await page.getByText(title, { exact: true }).click()
   const dialog = page.getByRole('dialog', { name: title })
   await dialog.getByRole('button', { name: new RegExp(status.replace('-', ' '), 'i') }).click()
@@ -386,7 +469,7 @@ export async function setProjectStatus(page: Page, title: string, status: 'plann
 }
 
 export async function deleteProject(page: Page, title: string) {
-  await page.goto('/projects')
+  await goToRouteInApp(page, '/projects')
   await page.getByText(title, { exact: true }).click()
   const dialog = page.getByRole('dialog', { name: title })
   await dialog.getByText('Delete project').click()
@@ -394,6 +477,6 @@ export async function deleteProject(page: Page, title: string) {
 }
 
 export async function expectProjectAbsent(page: Page, title: string, timeout = 20_000) {
-  await page.goto('/projects')
+  await goToRouteInApp(page, '/projects')
   await expect(page.getByText(title, { exact: true })).toBeHidden({ timeout })
 }

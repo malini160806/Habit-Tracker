@@ -12,7 +12,12 @@ export default defineConfig({
   timeout: 480_000,
   use: {
     baseURL: 'http://localhost:4173',
-    trace: 'on-first-retry',
+    // Low-memory environment: collect diagnostics only for tests that actually fail,
+    // and skip video entirely (its continuous recording overhead isn't worth it when
+    // a screenshot + trace already cover these failures).
+    trace: 'retain-on-failure',
+    screenshot: 'only-on-failure',
+    video: 'off',
   },
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },

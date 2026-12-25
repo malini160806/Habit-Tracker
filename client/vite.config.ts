@@ -10,7 +10,17 @@ export default defineConfig({
     react(),
     tailwindcss(),
     VitePWA({
-      registerType: 'autoUpdate',
+      // 'autoUpdate' silently skip-waits and reloads the page the instant a new
+      // service worker activates — including mid-session, mid-request. That reload
+      // wipes all in-memory auth/sync module state (access token, the refresh
+      // mutex) and can race the single-use rotating refresh-token cookie: if the
+      // reload's own /auth/refresh call gets cut off client-side after the server
+      // already rotated the token, the new cookie's Set-Cookie response is lost and
+      // the session is permanently locked out (confirmed via a Playwright trace —
+      // three reloads in ~3s each fired an independent refresh, racing the chain).
+      // 'prompt' leaves an updated worker waiting until the app explicitly applies
+      // it, so an update never force-reloads an in-progress session.
+      registerType: 'prompt',
       includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
       manifest: {
         name: 'Life OS 2027',

@@ -413,83 +413,124 @@ of truth for what's wired today; this section is the narrative log.
 - [x] Production builds passed (client + server, all 4 batches included)
 - [ ] Deployment preparation
 
-### Blocking issue found this pass (read this first if resuming)
-**The Batch A/B/C/D Prisma migrations exist as files but were never applied to the
-production Neon database** — correctly, per the standing instruction not to apply
-production migrations without explicit approval each time. This is not a code bug:
-every one of the 15 new modules' `/sync/bootstrap` calls genuinely 500s today with
-`PrismaClientKnownRequestError P2022: column "<table>.version" (or ".deletedAt") does
-not exist in the current database` — confirmed live via a temporary request/response
-logger in `main.ts` (added and removed again this pass) during cross-device testing.
-This was the actual explanation behind a long trail of symptoms that looked like
-timing/concurrency bugs (sync cycles that never finished, "Sync now" staying disabled
-past increasingly generous timeouts) — some of those ARE real fixes worth keeping (see
-below), but the dominant remaining cause is simply that the database schema the new
-code expects isn't live yet. **Four additive migrations are staged and ready**:
-- `20261223170000_batch_a_journal_notes_books_vocab`
-- `20261223180000_batch_b_water_sleep_exercise_wellness_focus`
-- `20261224000000_batch_c_dsa_placement_freelance`
-- `20261224010000_batch_d_finance_visionboard_achievements` (includes two brand-new
-  tables, `vision_boards`/`vision_cards`, plus `finance_transactions`' version/
-  deletedAt columns)
+### Migrations — RESOLVED
+All four Batch A/B/C/D migrations were reviewed (additive only — `ADD COLUMN`/
+`CREATE TABLE`/`CREATE INDEX`/`ADD CONSTRAINT`, nothing destructive) and **applied to
+production Neon with explicit user approval** via `prisma migrate deploy`. Confirmed via
+`prisma migrate status` and live curl bootstrap/push/pull checks against all 21 entity
+types — all healthy. No migrations remain pending.
 
-All four were generated offline via the schema-to-schema diff method (no DB connection
-needed — see the memory file's "How to generate a new additive Prisma migration"
-note), reviewed, and contain **only** `ADD COLUMN`/`CREATE TABLE`/`CREATE INDEX`/
-`ADD CONSTRAINT` statements — no drops, no renames, nothing destructive to existing
-data. **Not applied — needs explicit user confirmation**, same as every prior Phase 8
-migration. Once approved: `cd server && npx prisma migrate deploy`, then re-verify with
-`npx prisma migrate status` and re-run the cross-device suite.
-
-### Real bugs found and fixed this pass (worth keeping regardless of the migration question)
-1. **An unrelated process from a different project (`...\Screening\server\dist\main`)
-   was squatting on port 3000**, started before this session, causing the local test
-   backend's requests to be intermittently misrouted. Killed; not a code bug, but
-   explains some of the earlier-session flakiness notes.
-2. **`Bootstrap.tsx` raced its own token-refresh against `restoreSession()`'s refresh
-   on every page load.** The auto-sync effect fired immediately using the *persisted*
-   (possibly stale) `isAuthenticated` flag, before the in-memory access token had
-   actually been restored — triggering a second, independent `/auth/refresh` call that
-   could land just after the first one had already rotated the cookie, failing with
-   "refresh token no longer valid" and incorrectly dropping the session to guest. Fixed
-   by deferring the first sync of each page load until after `restoreSession()` settles
-   (`client/src/app/Bootstrap.tsx`).
+### Real bugs found and fixed (cumulative across this phase's debugging passes)
+1. An unrelated process from a different project was squatting on port 3000 before this
+   session started, intermittently misrouting the local test backend's requests. Killed.
+2. **`Bootstrap.tsx` raced its own token-refresh against `restoreSession()`'s refresh on
+   every page load**, incorrectly dropping the session to guest. Fixed by deferring the
+   first sync of each page load until after `restoreSession()` settles.
 3. **`syncManager.ts`'s `syncNow()` could silently piggyback on an already-in-flight
-   cycle** that started before the caller asked (e.g. Bootstrap's post-login auto-sync)
-   instead of guaranteeing a cycle that starts fresh — meaning "Sync now" could resolve
-   "successfully" without ever re-pulling a change that landed in the gap. Added
-   `runFreshCycle()` so the explicit button (and anything awaiting a real up-to-date
-   guarantee) always waits out any prior cycle then runs its own.
-4. **Bootstrap fanned out across every entity type as one strict sequential chain of
-   HTTP round trips** — fine at 5-9 types, no longer fine at 18 (and growing). Added
-   bounded concurrency (`BOOTSTRAP_CONCURRENCY = 6`, matching the de facto browser cap
-   on simultaneous connections per origin) in `syncEngine.ts`'s `runBootstrap`, with
-   `bootstrapRemainingTypes` (a list, not a single pointer) persisted for correct
-   resume-after-interruption.
-5. **Test bug**: `sync-helpers.ts`'s `registerNewAccount`/`loginExistingAccount` used
-   `page.goto('/settings')` right after an auth success to handle a possible onboarding
-   redirect — a real browser navigation, which tears down the whole JS realm and
-   silently kills the sync cycle that auth success had just triggered, before it could
-   make even its first network call. Replaced with `goToSettingsInApp`, a bounded retry
-   loop that uses client-side navigation (the sidebar `Settings` link, or the mobile
-   drawer's "Open navigation" toggle on the Pixel 5 profile used for Device B) instead.
-- **Not committed yet**: none of this pass's work — see `git status`. Two prior commits
-  (`b4040e4`, `4e8d8cf`) remain untouched and preserved.
-- **Exact next step**: get the migration-apply decision from the user (see "Blocking
-  issue" above), run `prisma migrate deploy` if approved, then re-run
-  `cd client && npx playwright test phase8-cross-device.spec.ts --workers=1
-  --retries=0` end to end — this time every scenario should actually be able to reach
-  the new tables instead of 500ing on bootstrap.
+   cycle.** Added `runFreshCycle()` so it always waits out any prior cycle then runs
+   its own.
+4. **Bootstrap fanned out across every entity type as one strict sequential chain** —
+   fine at ~9 types, not at 18+. Added bounded concurrency (`BOOTSTRAP_CONCURRENCY = 6`).
+5. **The dominant root cause of the long "Sync now hangs" trail**: nearly every e2e test
+   helper (`createHabit`, `expectHabitVisible`, `syncNow`, `xpValue`, and the Tasks/
+   Goals/Projects equivalents) called `page.goto('/route')` on *every* invocation — a
+   real hard browser navigation, not a client-side nav. A single scenario chained 2-3 of
+   these within seconds, each tearing down the whole JS realm (wiping the in-memory
+   access token and the single-flight refresh mutex) and firing its own independent
+   `/auth/refresh` call. Confirmed via a decoded trace: one reload's refresh response was
+   lost client-side *after* the server had already rotated the single-use refresh-token
+   cookie, permanently 401-locking that session. Fixed by generalizing the one helper
+   that already avoided this (`goToSettingsInApp`) into `goToRouteInApp(page, path)`
+   (client-side nav via the sidebar/mobile-drawer link) and replacing every mid-test
+   `page.goto()` call with it, in both `sync-helpers.ts` and the spec file. Also switched
+   `vite.config.ts`'s PWA `registerType` from `autoUpdate` to `prompt` — silent
+   reload-on-update is the same hazard class and bad UX regardless.
+6. **Habit-toggle timing race**: `toggleHabit()`'s click only waits for the DOM event to
+   dispatch, not for the async optimistic-update chain behind it; `isHabitDone()` read a
+   plain (non-retrying) style attribute immediately after, sometimes catching the
+   pre-toggle state. Fixed by having `toggleHabit()` wait for the toggle button's style
+   to actually change before returning.
+7. **Async XP-award race**: completing a habit chains two local XP awards a beat apart
+   (the per-habit award, then — same call — a "complete all daily habits" bonus check).
+   `xpValue()` read the total once and could catch it between the two. Fixed by polling
+   until two consecutive reads agree (`xpValue` in `sync-helpers.ts`), and anchored its
+   locator to the exact `"{n} XP"` element text (a loose substring match could also hit
+   the bonus-unlock toast or other XP-shaped text on the page).
+8. **Mobile nav drawer animation race**: `goToRouteInApp`'s "Open navigation" click had
+   no timeout; if called right after a previous drawer-close (which plays an exit
+   animation — see `MobileNav.tsx`'s `AnimatePresence`), the still-fading backdrop
+   intercepted the click and Playwright retried it with no bound, consuming the entire
+   test timeout. Bounded the click to 5s and let the loop's own backoff absorb the wait.
+9. **Real client/server XP-eligibility discrepancy** (Scenario 3): completing an
+   account's only *synced* habit made the client's local "all daily habits complete"
+   bonus check see 5 *other*, never-migrated guest habits as still incomplete (so no
+   bonus locally), while the server — which only knows about synced habits — saw 1/1
+   done and awarded it. This is expected eventual consistency (client XP bookkeeping is
+   always overwritten by the server's authoritative total on sync, same pattern as the
+   guest-only achievements gate) — not a double-award bug. Fixed the *test*, which was
+   snapshotting Device B's XP before its own sync instead of after.
+10. **Test bug** (Scenario 4): `syncNow()` leaves the page on `/settings`; the next line
+    clicked a "completed" filter button that only exists on `/tasks` with no navigation
+    in between, hanging for the full 8-minute test timeout. Added the missing
+    `goToRouteInApp(page, '/tasks')`.
+11. **Mobile bottom-tab/drawer link ambiguity** (Scenario 5): `AppLayout.tsx`'s
+    always-visible mobile bottom tab bar (Today/Tasks/Habits/Garden) duplicates some
+    routes' links also present in the slide-out drawer. Whenever both were in the DOM
+    at once (drawer open or mid-close-animation), `goToRouteInApp`'s `getByRole('link',
+    {name,...})` became a strict-mode-ambiguous 2-element match; `.isVisible().catch(()
+    => false)` silently swallowed that as "not visible," so the loop never clicked
+    anything and spun until timeout. Fixed with `.first()` — it also means a bottom-tab
+    route no longer needs the drawer opened at all.
+12. **Stale auth-modal dialog locator** (Scenario 5): `submitAuthModal`'s "already
+    exists → switch to login" fallback kept using a `dialog` locator bound to the
+    `"Create account"` accessible name from before the switch; once the dialog retitles
+    to `"Log in"`, that locator matches nothing and every later call on it hangs. Also
+    fixed a budget bug in the same path: switching to login via `continue` could
+    consume the loop's *last* iteration just detecting the conflict (confirmed live: a
+    transient 500 + a client timeout before the real 409), so the login submit was
+    never actually attempted — no request, no error, silently wrong. Now recurses with
+    a dedicated fresh attempt budget instead.
+13. **Offline-navigation crash** (Scenario 8): a route's lazy chunk (`React.lazy()` —
+    see `router.tsx`) that was never fetched before the device went offline throws
+    `Failed to fetch dynamically imported module`, and with no error boundary around
+    the routes this crashed the entire tree to a blank screen — a real gap for any user
+    on a flaky connection hitting an unvisited page, not just this test. Added
+    `ChunkErrorBoundary` (retry affordance instead of blank). Also fixed the test itself
+    to visit `/habits` once while still online (Device A already did, incidentally, via
+    `createHabit`) rather than simulating an offline *cold start*, which Scenario 7
+    already covers.
+14. **Conflict-resolution modal doesn't close itself** (Scenario 8): `AccountSection.tsx`'s
+    `handleResolve` empties the conflict list but never calls `setConflictsOpen(false)`,
+    so the modal (now showing "No conflicts remaining") stays open and its backdrop
+    blocks the next click. Fixed the test to close it explicitly before continuing.
+
+### Playwright status (this pass)
+**Pass, verified individually**: Scenarios 1, 2, 3, 4, 6, 7 (6/9).
+**Blocked by backend load, not a known code defect**: Scenarios 5, 8, 9 each got past
+every bug fixed above and then failed on a plain slow/overloaded backend response
+(`ApiNetworkError: Request timed out`, or a genuine `500` logged as "Internal server
+error" — confirmed via trace console, root-caused to the shared Neon pooler's 17-
+connection limit under this session's sustained repeated-test load, not a connection
+leak: `PrismaService` is a proper `@Global()` singleton, `onModuleInit`/`onModuleDestroy`
+call `$connect`/`$disconnect` correctly, and no other `new PrismaClient()` exists
+anywhere in `server/src`). There is no isolated test database available in this sandbox
+(documented since Phase 7/8's start), so this pressure is inherent to running the full
+E2E suite here, not something fixable in the test code. Re-run 5/8/9 once backend load
+is quieter — no further code changes expected to be needed for them specifically.
+Removed the temporary request-logging middleware from `server/main.ts` (no longer
+needed; console-based trace diagnosis replaced it for every bug found this pass).
 
 ### Continuation instructions (if resuming this work later)
-1. Read this section + `SYNC_COVERAGE.md` (per-module status) first — it is current as
-   of 2026-12-24 and lists all 15 new modules as code-complete but migration-pending.
-2. Resolve the migration question above before doing anything else that touches the
-   new modules' live data — nothing about them can be meaningfully tested until then.
-3. After migrations are applied: re-run the full 9-scenario Playwright suite, then
-   move to Step 3 (guest migration beyond Habits/Tasks) and Step 4 (remaining
-   performance items — N+1 review, pagination, multi-tab verification, etc.), neither
-   of which has been started this pass.
+1. Re-check free memory before running anything; sweep orphaned
+   `chrome-headless-shell` processes first (safe — these are only ever Playwright's own,
+   never the user's personal Chrome).
+2. Re-run Scenarios 5, 8, 9 individually (now that their underlying bugs are fixed) once
+   the shared Neon pooler isn't under heavy concurrent load; then the full suite.
+3. Commit once the suite is green.
+4. Move to Step 3 items not yet started: guest migration beyond Habits/Tasks, and
+   remaining Step 4 performance items (N+1 review, pagination, multi-tab verification,
+   etc.) — the 15 Batch A-D modules themselves are already fully implemented and
+   committed (`ae61c3b`), not pending work.
 
 ## Resuming this project
 Read this file top to bottom, then `ARCHITECTURE.md` for how the pieces

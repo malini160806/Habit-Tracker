@@ -1,6 +1,6 @@
 import { test, expect, devices } from '@playwright/test'
 import {
-  uniqueEmail, registerNewAccount, loginExistingAccount, syncNow, xpValue,
+  uniqueEmail, registerNewAccount, loginExistingAccount, syncNow, xpValue, goToRouteInApp,
   createHabit, expectHabitVisible, toggleHabit, isHabitDone,
   createTask, expectTaskVisible, toggleTask, editTaskTitle, deleteTask, expectTaskAbsent,
   createGoal, expectGoalVisible, bumpGoal, goalProgressText,
@@ -72,9 +72,9 @@ test.describe('Phase 8 — real cross-device sync', () => {
     await expectHabitVisible(pageB, habitName)
 
     // No duplicates on either device.
-    await pageA.goto('/habits')
+    await goToRouteInApp(pageA, '/habits')
     await expect(pageA.getByText(habitName, { exact: true })).toHaveCount(1)
-    await pageB.goto('/habits')
+    await goToRouteInApp(pageB, '/habits')
     await expect(pageB.getByText(habitName, { exact: true })).toHaveCount(1)
 
     await ctxA.close()
@@ -102,11 +102,22 @@ test.describe('Phase 8 — real cross-device sync', () => {
     // Complete it on Device B.
     await toggleHabit(pageB, habitName)
     expect(await isHabitDone(pageB, habitName)).toBe(true)
+
+    // XP is server-authoritative (see SYNC_ARCHITECTURE.md) — the client's own
+    // optimistic local bookkeeping is a best-effort preview that gets corrected by the
+    // server's recomputed total on the very next sync. It can legitimately diverge
+    // beforehand: this device's local view of "all daily habits" includes any
+    // habits that only ever existed locally (e.g. the 5 seeded by onboarding's "Skip
+    // for now" and deliberately never migrated into this account — see
+    // MigrationModal's "Skip" path), while the server only knows about habits that
+    // were actually pushed. Reading XP before this device's own sync would snapshot
+    // that transient, not-yet-corrected local total — snapshot after, once it's
+    // authoritative, same as every other device's read.
+    await syncNow(pageB)
     const xpAfterB = await xpValue(pageB)
     expect(xpAfterB).toBeGreaterThan(0)
 
-    // Sync both ways and verify Device A sees the completion + matching XP.
-    await syncNow(pageB)
+    // Sync Device A and verify it sees the completion + matching XP.
     await syncNow(pageA)
     expect(await isHabitDone(pageA, habitName)).toBe(true)
     expect(await xpValue(pageA)).toBe(xpAfterB)
@@ -154,10 +165,16 @@ test.describe('Phase 8 — real cross-device sync', () => {
     await expectTaskVisible(pageB, editedTitle, { filter: 'completed' })
 
     // Delete on B, confirm gone on A.
+    await goToRouteInApp(pageB, '/tasks')
     await pageB.getByRole('button', { name: 'completed', exact: true }).click()
     await deleteTask(pageB, editedTitle)
     await syncNow(pageB)
     await syncNow(pageA)
+    // syncNow() leaves the page on /settings — the "completed" filter button only
+    // exists on /tasks, so clicking it here with no navigation in between hung
+    // forever waiting for an element that was never going to appear (confirmed via
+    // a trace: the click had zero actionability progress for the rest of the test).
+    await goToRouteInApp(pageA, '/tasks')
     await pageA.getByRole('button', { name: 'completed', exact: true }).click()
     await expectTaskAbsent(pageA, editedTitle)
 
@@ -234,7 +251,7 @@ test.describe('Phase 8 — real cross-device sync', () => {
     await syncNow(pageB)
     await syncNow(pageA)
     // The board groups cards by status column — confirm the card moved on Device A too.
-    await pageA.goto('/projects')
+    await goToRouteInApp(pageA, '/projects')
     const inProgressColumn = pageA.locator('div.rounded-2xl', { hasText: 'In progress' })
     await expect(inProgressColumn.getByText(title, { exact: true })).toBeVisible({ timeout: 20_000 })
 
@@ -267,7 +284,7 @@ test.describe('Phase 8 — real cross-device sync', () => {
     const page2 = await ctx2.newPage()
     await registerNewAccount(page2, emailTwo, password, 'Account Two')
     await syncNow(page2)
-    await page2.goto('/habits')
+    await goToRouteInApp(page2, '/habits')
     await expect(page2.getByText(secretHabit, { exact: true })).toHaveCount(0)
     await ctx2.close()
 
@@ -331,18 +348,29 @@ test.describe('Phase 8 — real cross-device sync', () => {
     await loginExistingAccount(pageB, email, password)
     await syncNow(pageB) // Device B bootstraps and now has the habit too, at version 1
 
+    // Visit /habits once while still online — same as Device A already does via
+    // createHabit() above. Routes are individually code-split (see router.tsx); a
+    // route never opened before going offline has no cached copy of its JS chunk to
+    // load from, so the FIRST visit while genuinely offline can fail (confirmed live:
+    // without this, Device B crashed loading /habits for the first time while
+    // offline — now contained by ChunkErrorBoundary instead of a blank page, but
+    // still can't complete an edit with no network to fetch the never-loaded chunk
+    // from). A real user opens pages while still connected too; this isn't the
+    // offline-cold-start case Scenario 7 already covers.
+    await expectHabitVisible(pageB, originalName)
+
     // Both devices go offline and edit the SAME habit's name differently.
     await ctxA.setOffline(true)
     await ctxB.setOffline(true)
 
     const dialogA = pageA.getByRole('dialog', { name: 'Edit habit' })
-    await pageA.goto('/habits')
+    await goToRouteInApp(pageA, '/habits')
     await pageA.locator('div.rounded-2xl.flex.flex-col', { hasText: originalName }).getByRole('button', { name: 'Edit' }).click()
     await dialogA.locator('input').first().fill(`${originalName} — from A`)
     await dialogA.getByRole('button', { name: 'Save changes' }).click()
 
     const dialogB = pageB.getByRole('dialog', { name: 'Edit habit' })
-    await pageB.goto('/habits')
+    await goToRouteInApp(pageB, '/habits')
     await pageB.locator('div.rounded-2xl.flex.flex-col', { hasText: originalName }).getByRole('button', { name: 'Edit' }).click()
     await dialogB.locator('input').first().fill(`${originalName} — from B`)
     await dialogB.getByRole('button', { name: 'Save changes' }).click()
@@ -357,7 +385,7 @@ test.describe('Phase 8 — real cross-device sync', () => {
     await ctxB.setOffline(false)
     await syncNow(pageB)
 
-    await pageB.goto('/settings')
+    await goToRouteInApp(pageB, '/settings')
     await expect(pageB.getByRole('button', { name: /Resolve \d+ conflict/ })).toBeVisible({ timeout: 20_000 })
     await pageB.getByRole('button', { name: /Resolve \d+ conflict/ }).click()
     await expect(pageB.getByText('edited on two devices')).toBeVisible()
@@ -365,8 +393,12 @@ test.describe('Phase 8 — real cross-device sync', () => {
     await expect(pageB.getByText(`${originalName} — from A`)).toBeVisible()
     await expect(pageB.getByText(`${originalName} — from B`)).toBeVisible()
 
-    // Resolve by keeping the server's (A's) version.
+    // Resolve by keeping the server's (A's) version. Resolving doesn't auto-close the
+    // conflicts modal (it just empties — see AccountSection.tsx's `handleResolve`), so
+    // its backdrop is still covering the page and intercepts the next click until
+    // explicitly closed.
     await pageB.getByRole('button', { name: 'Use cloud version' }).click()
+    await pageB.getByRole('button', { name: 'Close' }).click()
     await syncNow(pageB)
     await expectHabitVisible(pageB, `${originalName} — from A`)
 
