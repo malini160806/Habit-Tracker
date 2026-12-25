@@ -8,14 +8,14 @@ import { Input, Label, ErrorText } from '@/components/ui/Field'
 import { useSessionStore } from '@/lib/stores/sessionStore'
 import { useUiStore } from '@/lib/stores/uiStore'
 import { apiEnabled } from '@/lib/api/client'
-import { register, login, logout, type ServerUser } from '@/lib/api/authApi'
+import { register, login, type ServerUser } from '@/lib/api/authApi'
 import { ApiError, ApiNetworkError } from '@/lib/api/client'
-import { createGuestUser } from '@/lib/db/seed'
 import { useSyncStore, syncNow } from '@/lib/sync/syncManager'
 import { retryAllFailed } from '@/lib/sync/syncQueue'
 import { listPendingConflicts, resolveKeepLocal, resolveKeepServer } from '@/lib/sync/syncConflicts'
 import { getDeviceId } from '@/lib/sync/deviceId'
 import { useAuthSuccess } from '@/lib/auth/useAuthSuccess'
+import { useLogout } from '@/lib/auth/useLogout'
 import { MigrationModal } from './MigrationModal'
 import type { SyncConflictRow } from '@/lib/db/types'
 
@@ -24,12 +24,10 @@ type AuthMode = 'login' | 'register'
 export function AccountSection() {
   const isAuthenticated = useSessionStore((s) => s.isAuthenticated)
   const email = useSessionStore((s) => s.email)
-  const clearSession = useSessionStore((s) => s.clearSession)
-  const pushToast = useUiStore((s) => s.pushToast)
 
   const [authModalOpen, setAuthModalOpen] = useState(false)
-  const [loggingOut, setLoggingOut] = useState(false)
   const { migration, clearMigration, handleAuthSuccess } = useAuthSuccess()
+  const { handleLogout, loggingOut } = useLogout()
 
   if (!apiEnabled) {
     return (
@@ -45,18 +43,6 @@ export function AccountSection() {
   async function handleAuthSuccessAndCloseModal(newUser: ServerUser) {
     setAuthModalOpen(false)
     await handleAuthSuccess(newUser)
-  }
-
-  async function handleLogout() {
-    setLoggingOut(true)
-    try {
-      await logout()
-    } finally {
-      const newGuestId = await createGuestUser()
-      clearSession(newGuestId)
-      setLoggingOut(false)
-      pushToast({ message: 'Logged out', variant: 'info' })
-    }
   }
 
   return (
