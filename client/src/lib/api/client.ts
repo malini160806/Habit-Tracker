@@ -132,6 +132,21 @@ function isRetryableStatus(status: number) {
   return status === 502 || status === 503 || status === 504
 }
 
+const MAX_RATE_LIMIT_WAIT_MS = 30_000
+
+/** Parses a `Retry-After` header: either delta-seconds (the only form this backend's
+ *  `@nestjs/throttler` sends) or an HTTP-date (per RFC 9110, in case that ever
+ *  changes). Falls back to `null` — the caller applies its own backoff — rather than
+ *  guessing, since a missing/malformed header gives no real information either way. */
+function parseRetryAfterMs(res: Response): number | null {
+  const header = res.headers.get('Retry-After')
+  if (!header) return null
+  const asSeconds = Number(header)
+  if (Number.isFinite(asSeconds)) return Math.max(0, asSeconds * 1000)
+  const asDate = Date.parse(header)
+  return Number.isFinite(asDate) ? Math.max(0, asDate - Date.now()) : null
+}
+
 interface RefreshResult {
   ok: boolean
   user?: unknown
@@ -167,9 +182,14 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
 
   const attempts = opts.idempotent ? RETRY_DELAYS_MS.length + 1 : 1
   let lastError: unknown
+  // Overrides the next iteration's fixed RETRY_DELAYS_MS wait — set only by the 429
+  // branch below, which needs a server-directed (Retry-After) or exponential delay
+  // instead of the generic schedule.
+  let nextDelayOverrideMs: number | null = null
 
   for (let attempt = 0; attempt < attempts; attempt++) {
-    if (attempt > 0) await sleep(RETRY_DELAYS_MS[attempt - 1])
+    if (attempt > 0) await sleep(nextDelayOverrideMs ?? RETRY_DELAYS_MS[attempt - 1])
+    nextDelayOverrideMs = null
 
     try {
       const timeoutMs = opts.timeoutMs ?? (attempt === 0 ? DEFAULT_TIMEOUT_MS : 30_000)
@@ -182,6 +202,31 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
         } else {
           notifyAuthExpired()
         }
+      }
+
+      if (res.status === 429) {
+        // Only ever auto-retried here for idempotent requests (GETs, or upserts keyed
+        // by a stable id) — a non-idempotent write (e.g. a sync push) instead fails
+        // fast and stays exactly where it already was: queued as a PENDING mutation
+        // (see syncQueue.ts), picked up again by the sync engine's own next cycle
+        // rather than resubmitted blindly from inside this one call. Never retries
+        // immediately: always waits out either the server's own Retry-After or a
+        // bounded exponential backoff, with jitter so many tabs/devices hitting this
+        // at once don't all retry in lockstep and immediately re-trip the limit.
+        if (opts.idempotent && attempt < attempts - 1) {
+          const serverDelay = parseRetryAfterMs(res)
+          const backoff = Math.min(serverDelay ?? 1000 * 2 ** attempt, MAX_RATE_LIMIT_WAIT_MS)
+          nextDelayOverrideMs = backoff + Math.random() * Math.min(500, backoff * 0.2)
+          lastError = new ApiError(429, 'Rate limited', null)
+          continue
+        }
+        let body: unknown = null
+        try {
+          body = await res.json()
+        } catch {
+          /* no body */
+        }
+        throw new ApiError(429, (body as { message?: string })?.message ?? 'Too many requests', body)
       }
 
       if (!res.ok) {

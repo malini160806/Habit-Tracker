@@ -76,7 +76,7 @@ export async function migrateGenericGuestData(guestUserId: string, accountUserId
 
   for (const entityType of GENERIC_MIGRATION_TYPES) {
     const table = db.table(TABLE_FOR_ENTITY[entityType])
-    const rows = (await table.where('userId').equals(guestUserId).toArray()) as Array<Record<string, unknown>>
+    const rows = (await table.where('userId').equals(guestUserId).toArray()) as Array<Record<string, unknown> & { id: string }>
     if (rows.length === 0) continue
 
     await db.transaction('rw', [table, db.syncQueue], async () => {
@@ -91,7 +91,7 @@ export async function migrateGenericGuestData(guestUserId: string, accountUserId
           userId: accountUserId,
           deviceId,
           entityType,
-          entityId: reowned.id as string,
+          entityId: reowned.id,
           operation: 'CREATE',
           payload,
         })

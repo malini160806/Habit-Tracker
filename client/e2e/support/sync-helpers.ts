@@ -1,10 +1,38 @@
-import type { Locator, Page } from '@playwright/test'
+import type { Locator, Page, Response } from '@playwright/test'
 import { expect } from '@playwright/test'
 
 /** Generates a unique, obviously-fake test account email so cleanup can find
  *  every row this test run created with one query (`email LIKE '%@playwright-test.invalid'`). */
 export function uniqueEmail(tag: string): string {
   return `pw-${tag}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@playwright-test.invalid`
+}
+
+/**
+ * Tracks HTTP 429s per page so a rate-limit issue surfaces immediately as a clear,
+ * specific error instead of however the UI happens to react to a failed request
+ * (commonly a "Sync now" button that just never re-enables, indistinguishable at a
+ * glance from a genuine hang until someone manually pulls a trace — exactly what made
+ * this slow to diagnose the first time). Call `watchFor429s(page)` once right after
+ * creating a page; `assertNo429s(page)` anywhere a failure is ambiguous.
+ */
+const rateLimitHits = new WeakMap<Page, { count: number; sample: string }>()
+
+export function watchFor429s(page: Page) {
+  page.on('response', (res: Response) => {
+    if (res.status() !== 429) return
+    const existing = rateLimitHits.get(page)
+    rateLimitHits.set(page, { count: (existing?.count ?? 0) + 1, sample: res.url() })
+  })
+}
+
+function assertNo429s(page: Page, context: string) {
+  const hit = rateLimitHits.get(page)
+  if (!hit) return
+  throw new Error(
+    `${context}: hit HTTP 429 (Too Many Requests) ${hit.count} time(s) (e.g. ${hit.sample}) — ` +
+      `this is the server's rate limiter, not a hang. If running the combined suite locally, ` +
+      `set THROTTLE_LIMIT_TEST (with NODE_ENV=test) on the local test backend — see app.module.ts.`,
+  )
 }
 
 /** The onboarding gate (`OnboardingGate`/`RootRedirect`) redirects to /onboarding
@@ -205,6 +233,7 @@ async function submitAuthModal(
  *  (see client/src/components/ui/Field.tsx), so `getByLabel` can't find these fields —
  *  using `input[type=...]` (stable, real attributes) and field order instead. */
 export async function registerNewAccount(page: Page, email: string, password: string, name: string) {
+  watchFor429s(page)
   await page.goto('/')
   await passOnboardingIfShown(page) // the guest profile's own onboarding, if shown
   await page.goto('/settings')
@@ -232,6 +261,7 @@ export async function registerNewAccount(page: Page, email: string, password: st
  *  authenticating as the same user Device A just registered. Gets past onboarding (the
  *  local onboarding flag is per-device/per-IndexedDB, not synced — see SYNC_COVERAGE.md). */
 export async function loginExistingAccount(page: Page, email: string, password: string) {
+  watchFor429s(page)
   await page.goto('/')
   await passOnboardingIfShown(page)
   await page.goto('/settings')
@@ -264,7 +294,18 @@ export async function syncNow(page: Page) {
   await button.click()
   // The button is disabled for the duration of the cycle (see AccountSection's `syncing`
   // state) — waiting for it to re-enable is a real condition, not an arbitrary sleep.
-  await expect(button).toBeEnabled({ timeout: 180_000 })
+  // Polled in short slices (rather than one 180s `expect`) so a rate-limit hit — which
+  // otherwise looks identical to a hang until someone pulls a trace — surfaces as soon
+  // as it's detected instead of only after the full timeout.
+  const deadline = Date.now() + 180_000
+  while (Date.now() < deadline) {
+    assertNo429s(page, 'syncNow')
+    const enabled = await button.isEnabled().catch(() => false)
+    if (enabled) return
+    await page.waitForTimeout(1_000)
+  }
+  assertNo429s(page, 'syncNow')
+  await expect(button).toBeEnabled({ timeout: 1_000 }) // re-raises the real Playwright error/diff
 }
 
 async function readXpOnce(page: Page): Promise<number> {

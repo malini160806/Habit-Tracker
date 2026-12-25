@@ -29,10 +29,24 @@ import { AchievementsModule } from './achievements/achievements.module.js';
 import { VisionboardModule } from './visionboard/visionboard.module.js';
 import { SyncModule } from './sync/sync.module.js';
 
+// Production limit is always 120 req/min per client IP — untouched regardless of env.
+// A higher limit applies ONLY when BOTH `NODE_ENV=test` AND `THROTTLE_LIMIT_TEST` are
+// explicitly set — two independent conditions, neither of which Render's production
+// environment sets, so this can never silently weaken the deployed limit. This exists
+// because running the full Playwright cross-device suite (two simulated devices,
+// each with its own sync cycles — bootstrap alone fans out across 21 entity types)
+// back-to-back from one local machine legitimately bursts past 120 req/min in a way a
+// real multi-device user doesn't; the fix is a test-only override, not a relaxed
+// production default.
+const THROTTLE_LIMIT =
+  process.env.NODE_ENV === 'test' && process.env.THROTTLE_LIMIT_TEST
+    ? Number(process.env.THROTTLE_LIMIT_TEST)
+    : 120;
+
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
-    ThrottlerModule.forRoot([{ ttl: 60_000, limit: 120 }]),
+    ThrottlerModule.forRoot([{ ttl: 60_000, limit: THROTTLE_LIMIT }]),
     PrismaModule,
     XpModule,
     AuthModule,
