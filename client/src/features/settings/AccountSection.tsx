@@ -10,7 +10,7 @@ import { apiEnabled } from '@/lib/api/client'
 import { register, login, logout, type ServerUser } from '@/lib/api/authApi'
 import { ApiError, ApiNetworkError } from '@/lib/api/client'
 import { ensureLocalProfileForAccount } from '@/lib/auth/accountSync'
-import { summarizeGuestData, uploadGuestData, reownLocalData, type GuestDataSummary, type MigrationResult } from '@/lib/api/syncApi'
+import { summarizeGuestData, uploadGuestData, reownLocalData, migrateGenericGuestData, type GuestDataSummary, type MigrationResult } from '@/lib/api/syncApi'
 import { exportBackup } from '@/lib/actions/backupActions'
 import { createGuestUser } from '@/lib/db/seed'
 import { todayKey } from '@/lib/utils/dates'
@@ -363,6 +363,7 @@ function MigrationModal({
   const pushToast = useUiStore((s) => s.pushToast)
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState<MigrationResult | null>(null)
+  const [otherMigrated, setOtherMigrated] = useState(0)
   const [error, setError] = useState<string | null>(null)
 
   async function finishWithoutImport() {
@@ -389,10 +390,16 @@ function MigrationModal({
       // Only re-scope local rows to the new account once the upload is confirmed —
       // if it fails, the guest's local data is completely untouched and retryable.
       await reownLocalData(guestUserId, newUser.id)
+      // Every other module (goals, journal, water logs, etc.) re-owns + enqueues
+      // through the normal sync queue — see migrateGenericGuestData's doc comment.
+      // A partial failure here just leaves those rows as ordinary pending mutations
+      // under the new account, retryable the same way any other pending change is.
+      const generic = await migrateGenericGuestData(guestUserId, newUser.id)
+      setOtherMigrated(generic.migrated)
       await ensureLocalProfileForAccount(newUser)
       setAuthenticated(newUser.id, newUser.email)
       setResult(uploadResult)
-      pushToast({ message: 'Your habits and tasks are now synced to your account.', variant: 'success' })
+      pushToast({ message: 'Your data is now synced to your account.', variant: 'success' })
     } catch (err) {
       setError(
         err instanceof ApiNetworkError
@@ -410,6 +417,9 @@ function MigrationModal({
         <div className="space-y-2 text-[13px]">
           <p>{result.habits.imported} habit(s) and {result.tasks.imported} task(s) synced to your account.</p>
           <p style={{ color: 'var(--color-text-secondary)' }}>{result.completions.imported} day(s) of habit history restored.</p>
+          {otherMigrated > 0 && (
+            <p style={{ color: 'var(--color-text-secondary)' }}>{otherMigrated} other record(s) (goals, journal, water, finance, and more) queued to sync.</p>
+          )}
           <Button className="w-full mt-2" onClick={onDone}>Done</Button>
         </div>
       </Modal>
@@ -426,6 +436,7 @@ function MigrationModal({
           <li>{summary.habits} habit(s)</li>
           <li>{summary.completions} day(s) of completion history</li>
           <li>{summary.tasks} task(s)</li>
+          {summary.otherRecords > 0 && <li>{summary.otherRecords} other record(s) across your other modules</li>}
         </ul>
         <ErrorText>{error ?? undefined}</ErrorText>
         <div className="flex gap-2">

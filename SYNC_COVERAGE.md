@@ -85,20 +85,37 @@ remaining modules from the request — now have the same full backend
 (dto/service/controller/module) + sync handler + entity-registry +
 client-action wiring as Habits/Goals/Projects, and the whole stack
 (server `npm run build` + `npm run test`, client `tsc -b` + `npx vitest
-run`, 66/66 client unit tests including sync-wiring assertions for every
-new module) builds and unit-tests clean. **None of these four batches'
-migrations have been applied to the production Neon database yet** — see
-PROGRESS.md's checkpoint for the consolidated list and the exact
-`P2022: column does not exist` failures this caused when cross-device
-testing reached any of these entity types. Until approved and applied,
-every one of these 15 modules will 500 on `/sync/bootstrap` the moment a
-device touches that entity type, even though the code itself is correct
-and unit-tested — **implementation-complete is not the same as
-database-ready here, by explicit instruction** ("do not apply production
-migrations without approval").
+run`, 70/70 client unit tests including sync-wiring assertions for every
+new module) builds and unit-tests clean. **All four batches' migrations
+have since been applied to production** (user-approved `prisma migrate
+deploy`, confirmed via `prisma migrate status` and live bootstrap/push/
+pull checks against all 21 entity types) — the `P2022` gap this section
+used to describe no longer applies.
 
 The engine remains generic and reusable — extending it to Learning
 Tracks / Finance Budgets / Freelance Time Entries (the three sub-rows
 explicitly marked `no-model`, outside this phase's 15-module list) would
 be the same mechanical, bounded task (see SYNC_ARCHITECTURE.md → "Adding
 a new synced module").
+
+## Guest → account migration coverage
+
+Habits, Tasks and Habit Completions migrate via dedicated, XP-aware
+`/habits/bulk-import` / `/tasks/bulk-import` / `/habits/completions/
+bulk-import` endpoints (predates this phase). **Every other synced
+module** (Goals, Projects, Journal, Notes, Books, Vocabulary, Water,
+Sleep, Exercise, Wellness, Focus, DSA, Placement, Freelance Clients/
+Projects, Finance, Vision Board/Cards) now migrates generically — no new
+backend endpoint needed: `migrateGenericGuestData` (`client/src/lib/api/
+syncApi.ts`) re-owns each guest-local row to the new account (so it's
+visible locally immediately, same as the habit/task path) and enqueues a
+normal CREATE mutation through the SAME sync queue every other action
+already uses. A mutation that fails to push is retryable the exact same
+way any other pending change is (Settings' "Retry failed changes"), not
+a bespoke migration-recovery path. Vision Board image cards strip their
+image content from the enqueued payload, same rule as a normal image-card
+create. `achievement` is intentionally excluded (pull-only, server-
+recomputed from the account's own synced data — a guest's local
+achievement rows have no server-side equivalent to create). Unit-tested
+in `syncApi.guestMigration.spec.ts` (count summary, re-own + enqueue,
+image stripping, no-op-when-empty).
