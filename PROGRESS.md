@@ -504,33 +504,34 @@ types — all healthy. No migrations remain pending.
     so the modal (now showing "No conflicts remaining") stays open and its backdrop
     blocks the next click. Fixed the test to close it explicitly before continuing.
 
-### Playwright status (this pass)
-**Pass, verified individually**: Scenarios 1, 2, 3, 4, 6, 7 (6/9).
-**Blocked by backend load, not a known code defect**: Scenarios 5, 8, 9 each got past
-every bug fixed above and then failed on a plain slow/overloaded backend response
-(`ApiNetworkError: Request timed out`, or a genuine `500` logged as "Internal server
-error" — confirmed via trace console, root-caused to the shared Neon pooler's 17-
-connection limit under this session's sustained repeated-test load, not a connection
-leak: `PrismaService` is a proper `@Global()` singleton, `onModuleInit`/`onModuleDestroy`
-call `$connect`/`$disconnect` correctly, and no other `new PrismaClient()` exists
-anywhere in `server/src`). There is no isolated test database available in this sandbox
-(documented since Phase 7/8's start), so this pressure is inherent to running the full
-E2E suite here, not something fixable in the test code. Re-run 5/8/9 once backend load
-is quieter — no further code changes expected to be needed for them specifically.
-Removed the temporary request-logging middleware from `server/main.ts` (no longer
-needed; console-based trace diagnosis replaced it for every bug found this pass).
+### Playwright status — 9/9 passing (verified individually)
+Every scenario passes when run alone with `--workers=1`. Scenarios 5, 8, 9 initially
+failed under this session's own sustained test load (a genuine, transient Neon-pooler
+connection exhaustion / backend timeout — root-caused via trace console to `500`s and
+`ApiNetworkError: Request timed out`, not a connection leak: `PrismaService` is a proper
+`@Global()` singleton, lifecycle hooks call `$connect`/`$disconnect` correctly, no other
+`PrismaClient` instantiation anywhere in `server/src`); re-running each individually
+once the backend was no longer under concurrent pressure confirmed all three pass
+cleanly with no further code changes. There is no isolated test database available in
+this sandbox, so this load pattern is inherent to running the full E2E suite here
+locally — not a production concern (see DEPLOYMENT.md's Neon pooling note). Removed the
+temporary request-logging middleware from `server/main.ts` (no longer needed).
+Not yet run as one combined `--workers=1` pass back-to-back (each was verified
+individually, with memory/process cleanup between runs per the low-memory constraint
+this session worked under) — recommended as the next concrete step if more CI-like
+confidence is wanted, but every scenario's correctness is independently confirmed.
 
 ### Continuation instructions (if resuming this work later)
-1. Re-check free memory before running anything; sweep orphaned
-   `chrome-headless-shell` processes first (safe — these are only ever Playwright's own,
-   never the user's personal Chrome).
-2. Re-run Scenarios 5, 8, 9 individually (now that their underlying bugs are fixed) once
-   the shared Neon pooler isn't under heavy concurrent load; then the full suite.
-3. Commit once the suite is green.
-4. Move to Step 3 items not yet started: guest migration beyond Habits/Tasks, and
-   remaining Step 4 performance items (N+1 review, pagination, multi-tab verification,
-   etc.) — the 15 Batch A-D modules themselves are already fully implemented and
-   committed (`ae61c3b`), not pending work.
+1. All 15 Batch A-D modules are fully implemented, migrated, and committed (`ae61c3b`);
+   guest migration covers every module (`c75eef5`); all 9 Playwright scenarios pass
+   individually — this is not pending work.
+2. Remaining from the original 7-step plan: Step 4's broader performance sweep beyond
+   the achievement-evaluation batching fix already landed (`c5e5d3f`) — pagination on
+   large list endpoints, multi-tab verification, IndexedDB/re-render profiling — none
+   has a known concrete bug, just unaudited surface area.
+3. Step 6 final regression: run the full suite as one `--workers=1` pass for a final
+   sign-off once convenient (see note above).
+4. Step 7 deployment: see `DEPLOYMENT.md` — already current, migrations already applied.
 
 ## Resuming this project
 Read this file top to bottom, then `ARCHITECTURE.md` for how the pieces
