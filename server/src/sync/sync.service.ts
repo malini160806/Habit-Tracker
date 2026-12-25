@@ -103,11 +103,27 @@ export class SyncService {
     // Mutations are applied sequentially (not in parallel) so a later mutation in the
     // same batch that depends on an earlier one (e.g. a completion for a habit created
     // earlier in this same batch) always sees it already committed.
+    let shouldEvaluateAchievements = false;
     for (const m of dto.mutations) {
       const outcome = await this.applyOneMutation(userId, m);
-      if (outcome.kind === 'accepted') accepted.push(outcome.value);
-      else if (outcome.kind === 'conflict') conflicts.push(outcome.value);
+      if (outcome.kind === 'accepted') {
+        accepted.push(outcome.value);
+        if (m.entityType !== 'achievement') shouldEvaluateAchievements = true;
+      } else if (outcome.kind === 'conflict') conflicts.push(outcome.value);
       else rejected.push(outcome.value);
+    }
+
+    // Evaluated ONCE per push request, after every mutation in the batch has committed
+    // — not once per mutation (up to 50x redundant per batch previously: computeUserStats
+    // alone is 8 parallel queries, so a full batch could run ~400 queries just for this).
+    // Safe to move out of each mutation's own transaction: computeUserStats always reads
+    // the latest COMMITTED state regardless of when it runs, so evaluating once at the
+    // end sees the full cumulative effect of the batch and unlocks exactly the same
+    // achievements — the only behavior change is that an unlock here no longer shares a
+    // transaction with one specific mutation's commit (acceptable: the mutations
+    // themselves are already durably applied by this point either way).
+    if (shouldEvaluateAchievements) {
+      await this.prisma.$transaction((tx) => this.achievements.evaluateAndUnlock(tx as any, userId));
     }
 
     return { accepted, conflicts, rejected, serverTime: new Date().toISOString() };
@@ -183,13 +199,7 @@ export class SyncService {
         applied.snapshot,
       );
 
-      // Re-evaluate achievement unlocks after any accepted mutation, atomically with it
-      // (same transaction — an achievement unlocked here rolls back if anything later
-      // in this same push batch fails, since the whole push isn't one transaction, but
-      // this one mutation's effects, unlock included, commit or roll back together).
-      if (m.entityType !== 'achievement') {
-        await this.achievements.evaluateAndUnlock(tx as any, userId);
-      }
+      // Achievement re-evaluation happens once, after the whole batch — see push().
 
       const value: AcceptedResult = { mutationId: m.mutationId, entityId: applied.entityId, version: applied.version, seq };
       await tx.syncMutationLog.create({
