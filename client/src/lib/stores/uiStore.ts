@@ -40,6 +40,16 @@ interface UiState {
   confirm: ConfirmOptions | null
   requestConfirm: (options: ConfirmOptions) => void
   closeConfirm: () => void
+
+  // Workspace Builder — hosted once in AppLayout, triggered from Sidebar,
+  // MobileNav, or a section's "+ Add module" context-menu action.
+  createModuleOpen: boolean
+  createModuleSectionId: string | null
+  openCreateModule: (sectionId?: string | null) => void
+  closeCreateModule: () => void
+  createSectionOpen: boolean
+  openCreateSection: () => void
+  closeCreateSection: () => void
 }
 
 export const useUiStore = create<UiState>((set) => ({
@@ -61,4 +71,12 @@ export const useUiStore = create<UiState>((set) => ({
   confirm: null,
   requestConfirm: (options) => set({ confirm: options }),
   closeConfirm: () => set({ confirm: null }),
+
+  createModuleOpen: false,
+  createModuleSectionId: null,
+  openCreateModule: (sectionId = null) => set({ createModuleOpen: true, createModuleSectionId: sectionId }),
+  closeCreateModule: () => set({ createModuleOpen: false, createModuleSectionId: null }),
+  createSectionOpen: false,
+  openCreateSection: () => set({ createSectionOpen: true }),
+  closeCreateSection: () => set({ createSectionOpen: false }),
 }))

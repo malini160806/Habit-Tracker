@@ -38,6 +38,9 @@ const ALL_TABLES = [
   db.visionBoards,
   db.visionCards,
   db.learningTracks,
+  db.moduleDefinitions,
+  db.moduleRecords,
+  db.workspaceSections,
   db.syncQueue,
 ] as const;
 

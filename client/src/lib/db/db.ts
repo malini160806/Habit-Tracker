@@ -31,6 +31,9 @@ import type {
   SyncQueueItem,
   SyncMetadataRow,
   SyncConflictRow,
+  ModuleDefinition,
+  ModuleRecord,
+  WorkspaceSection,
 } from './types'
 
 export class LifeOsDatabase extends Dexie {
@@ -65,6 +68,9 @@ export class LifeOsDatabase extends Dexie {
   syncQueue!: EntityTable<SyncQueueItem, 'mutationId'>
   syncMetadata!: EntityTable<SyncMetadataRow, 'userId'>
   syncConflicts!: EntityTable<SyncConflictRow, 'conflictId'>
+  moduleDefinitions!: EntityTable<ModuleDefinition, 'id'>
+  moduleRecords!: EntityTable<ModuleRecord, 'id'>
+  workspaceSections!: EntityTable<WorkspaceSection, 'id'>
 
   constructor() {
     super('lifeos2027')
@@ -118,6 +124,16 @@ export class LifeOsDatabase extends Dexie {
       syncQueue: 'mutationId, userId, [userId+status], entityType, entityId, status, nextRetryAt',
       syncMetadata: 'userId',
       syncConflicts: 'conflictId, userId, [userId+resolutionStatus], entityType, entityId',
+    })
+
+    // v4: Workspace Builder — user-defined modules/fields/sections. New tables
+    // only; nothing existing is touched. Soft-delete via hiddenAt/archivedAt/
+    // deletedAt (never a hard Dexie .delete() for these) so hide/archive/trash
+    // all read from the same rows and restoring is just clearing a timestamp.
+    this.version(4).stores({
+      moduleDefinitions: 'id, userId, sectionId, order, hiddenAt, archivedAt, deletedAt',
+      moduleRecords: 'id, userId, moduleId, [moduleId+deletedAt], createdAt, deletedAt',
+      workspaceSections: 'id, userId, order, hiddenAt, deletedAt',
     })
   }
 }

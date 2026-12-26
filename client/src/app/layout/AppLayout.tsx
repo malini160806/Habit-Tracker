@@ -8,6 +8,8 @@ import { resolveNavItems } from './navConfig'
 import { useUiStore } from '@/lib/stores/uiStore'
 import { useSessionStore } from '@/lib/stores/sessionStore'
 import { useSettings } from '@/lib/hooks/useCurrentUser'
+import { CreateModuleModal } from '@/features/moduleBuilder/CreateModuleModal'
+import { CreateSectionModal } from '@/features/moduleBuilder/CreateSectionModal'
 
 const DEFAULT_MOBILE_TABS = [
   { label: 'Today', to: '/today', icon: Sun },
@@ -67,6 +69,9 @@ export function AppLayout() {
           More
         </button>
       </nav>
+
+      <CreateModuleModal />
+      <CreateSectionModal />
     </div>
   )
 }

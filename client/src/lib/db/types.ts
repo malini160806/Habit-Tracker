@@ -540,6 +540,136 @@ export interface UserProfile {
   yearVision?: string
 }
 
+// ---------------------------------------------------------------------------
+// Workspace Builder — user-defined modules, fields and sections. See
+// client/src/lib/moduleEngine for the field-type allowlist, validation and the
+// natural-language/template generation engine that produces these shapes, and
+// client/src/lib/actions/moduleActions.ts for the only code allowed to write
+// them (mirrors the create/update/delete pattern every other action file uses).
+// ---------------------------------------------------------------------------
+
+/** Allowlisted field types the dynamic record form/table know how to render.
+ *  Keep in lockstep with FIELD_TYPE_META in lib/moduleEngine/fieldTypes.ts —
+ *  that file is the single source of truth for labels/icons/defaults; this
+ *  union is just the stored-shape contract. Adding a type means adding both. */
+export type ModuleFieldType =
+  | 'short_text' | 'long_text' | 'number' | 'currency' | 'percentage'
+  | 'date' | 'time' | 'datetime'
+  | 'dropdown' | 'multi_select' | 'checkbox' | 'radio'
+  | 'rating' | 'progress' | 'url' | 'email' | 'phone' | 'duration'
+  | 'tags' | 'status' | 'priority' | 'color'
+
+export interface ModuleFieldOption {
+  value: string
+  label: string
+  color?: string
+}
+
+export interface ModuleField {
+  /** Stable id — generated once, never reused for a different field. Renaming
+   *  `label` never touches this, so existing record values survive renames. */
+  id: string
+  label: string
+  type: ModuleFieldType
+  required?: boolean
+  placeholder?: string
+  defaultValue?: string | number | boolean | string[] | null
+  min?: number
+  max?: number
+  unit?: string
+  /** For dropdown / multi_select / radio / status / priority. */
+  options?: ModuleFieldOption[]
+  showInTable?: boolean
+  hidden?: boolean
+  order: number
+}
+
+/** Kanban/Calendar/Timeline are designed-for but not yet implemented renderers
+ *  — see MODULE_BUILDER_PROGRESS.md. Only list types the renderer actually has. */
+export type ModuleViewType = 'table' | 'card' | 'list'
+
+export interface ModuleView {
+  id: string
+  name: string
+  type: ModuleViewType
+  groupByFieldId?: string
+  sortByFieldId?: string
+  visibleFieldIds?: string[]
+}
+
+export type ModuleWidgetCalculation = 'count' | 'sum' | 'average' | 'completion_rate' | 'progress'
+
+export interface ModuleWidgetConfig {
+  id: string
+  label: string
+  calculation: ModuleWidgetCalculation
+  /** Field the calculation reads (sum/average/progress); omitted for `count`. */
+  fieldId?: string
+  /** Field + value that counts as "done" for `completion_rate`. */
+  statusFieldId?: string
+  doneValue?: string
+  /** Target used by `progress` (e.g. "100 problems", "90 days"). */
+  target?: number
+}
+
+export type ModuleSource = 'manual' | 'template' | 'ai'
+
+export interface ModuleDefinition {
+  id: string
+  userId: string
+  /** null = unsectioned, rendered under a fallback "My Modules" group. */
+  sectionId: string | null
+  name: string
+  description?: string
+  /** lucide-react icon name — looked up through the small allowlist map in
+   *  lib/moduleEngine/icons.ts, never a dynamic `import *` (see project memory
+   *  on why that blew up a chunk size before). */
+  icon: string
+  color: string
+  fields: ModuleField[]
+  views: ModuleView[]
+  defaultViewId: string
+  dashboardWidgets: ModuleWidgetConfig[]
+  showOnDashboard: boolean
+  source: ModuleSource
+  pinned: boolean
+  order: number
+  hiddenAt?: string | null
+  archivedAt?: string | null
+  deletedAt?: string | null
+  createdAt: string
+  updatedAt: string
+  version?: number
+}
+
+export interface ModuleRecord {
+  id: string
+  userId: string
+  moduleId: string
+  /** Keyed by ModuleField.id. Untyped at rest (JSONB-equivalent) — the field
+   *  config is what gives it meaning; validated against that config on write
+   *  by moduleActions, never trusted blindly on read. */
+  data: Record<string, unknown>
+  createdAt: string
+  updatedAt: string
+  deletedAt?: string | null
+  version?: number
+}
+
+export interface WorkspaceSection {
+  id: string
+  userId: string
+  title: string
+  icon?: string
+  color?: string
+  order: number
+  collapsed?: boolean
+  hiddenAt?: string | null
+  deletedAt?: string | null
+  createdAt: string
+  version?: number
+}
+
 export interface AppSettings {
   id: string // singleton row keyed by userId
   userId: string
@@ -600,6 +730,9 @@ export type SyncEntityType =
   | 'visionBoard'
   | 'visionCard'
   | 'learningTrack'
+  | 'moduleDefinition'
+  | 'moduleRecord'
+  | 'workspaceSection'
 export type SyncOperation = 'CREATE' | 'UPDATE' | 'DELETE' | 'UPSERT'
 export type SyncQueueStatus = 'PENDING' | 'PROCESSING' | 'FAILED' | 'CONFLICT'
 

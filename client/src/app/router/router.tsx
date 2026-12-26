@@ -40,6 +40,7 @@ const AnalyticsPage = lazy(() => import('@/features/analytics/AnalyticsPage'))
 const AchievementsPage = lazy(() => import('@/features/achievements/AchievementsPage'))
 const SettingsPage = lazy(() => import('@/features/settings/SettingsPage'))
 const OnboardingPage = lazy(() => import('@/features/onboarding/OnboardingPage'))
+const DynamicModulePage = lazy(() => import('@/features/moduleBuilder/DynamicModulePage'))
 
 function PageFallback() {
   return (
@@ -95,6 +96,7 @@ export function AppRouter() {
               <Route path="/analytics" element={<AnalyticsPage />} />
               <Route path="/achievements" element={<AchievementsPage />} />
               <Route path="/settings" element={<SettingsPage />} />
+              <Route path="/m/:moduleId" element={<DynamicModulePage />} />
             </Route>
           </Route>
           <Route path="*" element={<NotFoundPage />} />

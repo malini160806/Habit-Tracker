@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/Button'
 import { Input, Label, Select } from '@/components/ui/Field'
 import { AccountSection } from './AccountSection'
 import { CustomizeWorkspaceSection } from './CustomizeWorkspaceSection'
+import { WorkspaceTrashSection } from './WorkspaceTrashSection'
 import { ThemePickerSection } from './ThemePickerSection'
 import { useCurrentUser, useCurrentUserId, useSettings } from '@/lib/hooks/useCurrentUser'
 import { useSessionStore } from '@/lib/stores/sessionStore'
@@ -172,6 +173,8 @@ export default function SettingsPage() {
       </Card>
 
       <CustomizeWorkspaceSection settings={settings} />
+
+      <WorkspaceTrashSection />
 
       <Card className="!p-5">
         <p className="text-[14px] mb-3" style={{ fontFamily: 'var(--font-display)' }}>Data management</p>

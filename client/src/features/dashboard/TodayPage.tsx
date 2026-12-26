@@ -14,6 +14,8 @@ import { toggleHabitCompletion } from '@/lib/actions/habitActions'
 import { useUiStore } from '@/lib/stores/uiStore'
 import { WIDGET_MAP, resolveWidgetOrder } from './widgetRegistry'
 import { DashboardCustomizer, CustomizeTrigger } from './DashboardCustomizer'
+import { useWorkspace } from '@/lib/hooks/useWorkspace'
+import { ModuleSummaryWidget } from '@/features/moduleBuilder/ModuleSummaryWidget'
 import { format } from 'date-fns'
 
 export default function TodayPage() {
@@ -26,6 +28,8 @@ export default function TodayPage() {
   const { plants } = useGardenPlants(userId, todayKey())
   const pushCelebration = useUiStore((s) => s.pushCelebration)
   const pushToast = useUiStore((s) => s.pushToast)
+  const { allModules } = useWorkspace()
+  const dashboardModules = allModules.filter((m) => m.showOnDashboard)
 
   async function handlePlantClick(habitId: string) {
     const plant = plants.find((p) => p.habit.id === habitId)
@@ -120,6 +124,12 @@ export default function TodayPage() {
           )
         })}
       </div>
+
+      {dashboardModules.length > 0 && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4 auto-rows-fr">
+          {dashboardModules.map((m) => <ModuleSummaryWidget key={m.id} module={m} />)}
+        </div>
+      )}
 
       {settings && <DashboardCustomizer open={customizeOpen} onClose={() => setCustomizeOpen(false)} settings={settings} />}
     </div>

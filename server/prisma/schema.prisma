@@ -63,6 +63,9 @@ model User {
   achievements        Achievement[]
   visionBoards        VisionBoard[]
   visionCards         VisionCard[]
+  workspaceSections   WorkspaceSection[]
+  moduleDefinitions   ModuleDefinition[]
+  moduleRecords       ModuleRecord[]
 
   syncCounter      SyncCounter?
   syncChanges      SyncChange[]
@@ -104,14 +107,14 @@ model SyncChange {
 /// Keyed by the client-generated mutationId so a retried push is replayed
 /// from the stored result instead of re-executed — true idempotency.
 model SyncMutationLog {
-  mutationId      String   @id
-  userId          String
-  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  entityType      String
-  entityId        String
-  status          String // APPLIED | CONFLICT | REJECTED
-  resultSnapshot  Json?
-  createdAt       DateTime @default(now())
+  mutationId     String   @id
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  entityType     String
+  entityId       String
+  status         String // APPLIED | CONFLICT | REJECTED
+  resultSnapshot Json?
+  createdAt      DateTime @default(now())
 
   @@index([userId])
   @@map("sync_mutation_logs")
@@ -275,22 +278,22 @@ model Goal {
 }
 
 model JournalEntry {
-  id            String   @id @default(uuid())
+  id            String    @id @default(uuid())
   userId        String
-  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   date          String
   mood          Int?
   energy        Int?
   stress        Int?
-  gratitude     String[] @default([])
-  goodThings    String[] @default([])
+  gratitude     String[]  @default([])
+  goodThings    String[]  @default([])
   reflection    String?
   oneLineMemory String?
   freeWriting   String?
-  tags          String[] @default([])
-  prompts       Json     @default("{}")
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  tags          String[]  @default([])
+  prompts       Json      @default("{}")
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
   // --- Phase 8 sync metadata (additive) ---
   version       Int       @default(1)
   deletedAt     DateTime?
@@ -446,20 +449,20 @@ model DsaProblem {
 }
 
 model PlacementApplication {
-  id             String   @id @default(uuid())
+  id             String    @id @default(uuid())
   userId         String
-  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   company        String
   role           String
   appliedAt      String
   salaryPackage  String?
   jobDescription String?
   jobUrl         String?
-  referral       Boolean  @default(false)
-  stage          String   @default("applied")
+  referral       Boolean   @default(false)
+  stage          String    @default("applied")
   followUpDate   String?
   notes          String?
-  createdAt      DateTime @default(now())
+  createdAt      DateTime  @default(now())
   // --- Phase 8 sync metadata (additive) ---
   version        Int       @default(1)
   deletedAt      DateTime?
@@ -536,16 +539,16 @@ model FreelanceProject {
 }
 
 model FinanceTransaction {
-  id                 String  @id @default(uuid())
+  id                 String    @id @default(uuid())
   userId             String
-  user               User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user               User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   type               String
   amount             Float
   currency           String
   category           String
   note               String?
   date               String
-  recurring          Boolean @default(false)
+  recurring          Boolean   @default(false)
   recurrenceInterval String?
   // --- Phase 8 sync metadata (additive) ---
   version            Int       @default(1)
@@ -575,11 +578,11 @@ model VisionBoard {
 }
 
 model VisionCard {
-  id           String       @id @default(uuid())
+  id           String      @id @default(uuid())
   userId       String
-  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user         User        @relation(fields: [userId], references: [id], onDelete: Cascade)
   boardId      String
-  board        VisionBoard  @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  board        VisionBoard @relation(fields: [boardId], references: [id], onDelete: Cascade)
   type         String
   // Text/quote cards store their real text here. Image cards store NULL here — the
   // base64 data URL stays client-local only (see SYNC_COVERAGE.md "Attachments" audit:
@@ -590,12 +593,12 @@ model VisionCard {
   y            Float
   width        Float
   height       Float
-  rotation     Float        @default(0)
+  rotation     Float       @default(0)
   color        String?
   linkedGoalId String?
-  createdAt    DateTime     @default(now())
+  createdAt    DateTime    @default(now())
   // --- Phase 8 sync metadata (additive) ---
-  version      Int       @default(1)
+  version      Int         @default(1)
   deletedAt    DateTime?
 
   @@index([userId])
@@ -605,15 +608,15 @@ model VisionCard {
 }
 
 model Note {
-  id        String   @id @default(uuid())
+  id        String    @id @default(uuid())
   userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   title     String
   content   String
-  tags      String[] @default([])
-  pinned    Boolean  @default(false)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  tags      String[]  @default([])
+  pinned    Boolean   @default(false)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
   // --- Phase 8 sync metadata (additive) ---
   version   Int       @default(1)
   deletedAt DateTime?
@@ -712,4 +715,86 @@ model Achievement {
 
   @@unique([userId, key])
   @@map("achievements")
+}
+
+/// Workspace Builder (additive — not yet applied to the live database; see
+/// MODULE_BUILDER_PROGRESS.md). Mirrors client/src/lib/db/types.ts's
+/// WorkspaceSection/ModuleDefinition/ModuleRecord shapes: a user-defined
+/// sidebar section grouping ModuleDefinitions, each of which carries its own
+/// field/view/dashboard-widget config as JSONB rather than a bespoke table
+/// per module — ModuleRecord.data is the arbitrary per-record payload, shaped
+/// by whatever ModuleDefinition.fields says it should contain.
+model WorkspaceSection {
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  icon      String?
+  color     String?
+  order     Int       @default(0)
+  collapsed Boolean   @default(false)
+  createdAt DateTime  @default(now())
+  hiddenAt  DateTime?
+  deletedAt DateTime?
+  // --- sync metadata (additive, matches every other synced entity) ---
+  version   Int       @default(1)
+
+  modules ModuleDefinition[]
+
+  @@index([userId])
+  @@index([userId, deletedAt])
+  @@map("workspace_sections")
+}
+
+model ModuleDefinition {
+  id               String            @id @default(uuid())
+  userId           String
+  user             User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sectionId        String?
+  section          WorkspaceSection? @relation(fields: [sectionId], references: [id], onDelete: SetNull)
+  name             String
+  description      String?
+  icon             String
+  color            String
+  fields           Json              @default("[]")
+  views            Json              @default("[]")
+  defaultViewId    String
+  dashboardWidgets Json              @default("[]")
+  showOnDashboard  Boolean           @default(false)
+  source           String            @default("manual")
+  pinned           Boolean           @default(false)
+  order            Int               @default(0)
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @default(now())
+  hiddenAt         DateTime?
+  archivedAt       DateTime?
+  deletedAt        DateTime?
+  // --- sync metadata (additive, matches every other synced entity) ---
+  version          Int               @default(1)
+
+  records ModuleRecord[]
+
+  @@index([userId])
+  @@index([userId, deletedAt])
+  @@index([sectionId])
+  @@map("module_definitions")
+}
+
+model ModuleRecord {
+  id        String           @id @default(uuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  moduleId  String
+  module    ModuleDefinition @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  data      Json             @default("{}")
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @default(now())
+  deletedAt DateTime?
+  // --- sync metadata (additive, matches every other synced entity) ---
+  version   Int              @default(1)
+
+  @@index([userId])
+  @@index([moduleId])
+  @@index([moduleId, deletedAt])
+  @@map("module_records")
 }

@@ -28,4 +28,7 @@ export const TABLE_FOR_ENTITY: Record<SyncEntityType, string> = {
   visionBoard: 'visionBoards',
   visionCard: 'visionCards',
   learningTrack: 'learningTracks',
+  moduleDefinition: 'moduleDefinitions',
+  moduleRecord: 'moduleRecords',
+  workspaceSection: 'workspaceSections',
 }
