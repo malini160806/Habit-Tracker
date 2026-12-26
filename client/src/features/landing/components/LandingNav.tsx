@@ -48,7 +48,10 @@ export function LandingNav() {
   }
 
   return (
-    <header className="fixed top-0 inset-x-0 z-50 flex justify-center px-4 pt-3">
+    <header
+      className="fixed top-0 inset-x-0 z-50 flex justify-center px-4"
+      style={{ paddingTop: 'calc(0.75rem + env(safe-area-inset-top))' }}
+    >
       <nav
         className="w-full max-w-[1100px] flex items-center justify-between gap-3 rounded-2xl px-4 py-2.5 transition-all duration-300 border"
         style={{
@@ -112,7 +115,7 @@ export function LandingNav() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -8 }}
             transition={{ duration: 0.2 }}
-            className="md:hidden fixed top-[64px] inset-x-4 z-50 rounded-2xl border p-3 flex flex-col gap-1"
+            className="md:hidden fixed top-[calc(64px+env(safe-area-inset-top))] inset-x-4 z-50 rounded-2xl border p-3 flex flex-col gap-1"
             style={{ background: 'var(--color-card)', borderColor: 'var(--color-border)', boxShadow: 'var(--shadow-soft)' }}
           >
             {SECTIONS.map((s) => (

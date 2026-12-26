@@ -229,6 +229,14 @@ body {
   color: var(--color-text);
   font-family: var(--font-body);
   -webkit-font-smoothing: antialiased;
+  /* Installed as a standalone PWA there's no browser chrome to push content
+     below the notch/status bar or above the home-indicator gesture area, so
+     every ordinary (non-fixed) page root needs this reserved uniformly.
+     `viewport-fit=cover` in index.html is what makes these resolve non-zero. */
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
 }
 
 /* Tailwind's preflight resets <button> to `cursor: default` — restore the normal

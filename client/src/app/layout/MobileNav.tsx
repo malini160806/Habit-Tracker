@@ -22,8 +22,13 @@ export function MobileNav() {
             animate={{ x: 0 }}
             exit={{ x: -280 }}
             transition={{ type: 'spring', stiffness: 300, damping: 32 }}
-            className="absolute left-0 top-0 h-full w-[270px] overflow-y-auto border-r px-3 py-4"
-            style={{ background: 'var(--color-bg-secondary)', borderColor: 'var(--color-border)' }}
+            className="absolute left-0 top-0 h-full w-[270px] overflow-y-auto border-r px-3"
+            style={{
+              background: 'var(--color-bg-secondary)',
+              borderColor: 'var(--color-border)',
+              paddingTop: 'calc(1rem + env(safe-area-inset-top))',
+              paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))',
+            }}
           >
             <div className="flex items-center justify-between px-1.5 mb-4">
               <div className="flex items-center gap-2.5">

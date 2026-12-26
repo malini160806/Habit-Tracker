@@ -31,7 +31,7 @@ export function AppLayout() {
     <div className="flex min-h-screen" style={{ background: 'var(--color-bg)', color: 'var(--color-text)' }}>
       <Sidebar />
       <MobileNav />
-      <div className="flex-1 min-w-0 flex flex-col pb-16 md:pb-0">
+      <div className="flex-1 min-w-0 flex flex-col pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0">
         {isDemo && <DemoBanner />}
         <Topbar />
         <main className="flex-1 px-4 md:px-7 py-5 md:py-7 max-w-[1680px] w-full mx-auto">
@@ -40,8 +40,12 @@ export function AppLayout() {
       </div>
 
       <nav
-        className="md:hidden fixed bottom-0 inset-x-0 z-40 flex items-center justify-around border-t px-2 py-2"
-        style={{ background: 'var(--color-bg-secondary)', borderColor: 'var(--color-border)' }}
+        className="md:hidden fixed bottom-0 inset-x-0 z-40 flex items-center justify-around border-t px-2 pt-2"
+        style={{
+          background: 'var(--color-bg-secondary)',
+          borderColor: 'var(--color-border)',
+          paddingBottom: 'calc(0.5rem + env(safe-area-inset-bottom))',
+        }}
       >
         {MOBILE_TABS.map((tab) => (
           <NavLink
