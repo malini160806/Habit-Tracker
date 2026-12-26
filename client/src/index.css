@@ -2,7 +2,7 @@
 
 /* ============================================================
    Life OS 2027 — design tokens
-   Four themes toggled via [data-theme] on <html>.
+   Ten themes toggled via [data-theme] on <html>.
    Default (no attribute) = Midnight Garden.
    ============================================================ */
 
@@ -83,6 +83,120 @@
   --shadow-soft: 0 10px 30px -12px rgba(100, 80, 40, 0.18);
 }
 
+/* Ocean Calm — dark, cool teal/cyan. Calm, focused. */
+[data-theme="ocean-calm"] {
+  --color-bg: #0a141f;
+  --color-bg-secondary: #0f1d2c;
+  --color-card: #16263a;
+  --color-hover: #1d3349;
+  --color-border: #284358;
+  --color-primary: #6dd3e3;
+  --color-primary-dim: #4ea3b0;
+  --color-secondary: #f0c675;
+  --color-success: #7fd9ae;
+  --color-pink: #8fb4e0;
+  --color-blue: #5ec3db;
+  --color-text: #eaf7fa;
+  --color-text-secondary: #8fabb9;
+  --color-danger: #e38b8b;
+  --shadow-soft: 0 10px 30px -12px rgba(0, 10, 20, 0.6);
+}
+
+/* Sunset Energy — dark, warm coral/orange. Motivating, bold. */
+[data-theme="sunset-energy"] {
+  --color-bg: #1a100a;
+  --color-bg-secondary: #231509;
+  --color-card: #2e1d10;
+  --color-hover: #3c2714;
+  --color-border: #4d331c;
+  --color-primary: #ff9466;
+  --color-primary-dim: #d4744a;
+  --color-secondary: #ffd166;
+  --color-success: #8fcb8f;
+  --color-pink: #ff7a9e;
+  --color-blue: #6fb8d9;
+  --color-text: #fff3ec;
+  --color-text-secondary: #c9a28c;
+  --color-danger: #e8645f;
+  --shadow-soft: 0 10px 30px -12px rgba(30, 10, 0, 0.6);
+}
+
+/* Soft Pastel — light, gentle multi-hue pastels. Airy, friendly. */
+[data-theme="soft-pastel"] {
+  --color-bg: #fdf9fc;
+  --color-bg-secondary: #f6eef8;
+  --color-card: #ffffff;
+  --color-hover: #f1e4f4;
+  --color-border: #e6d5eb;
+  --color-primary: #b08ce0;
+  --color-primary-dim: #8c6bbc;
+  --color-secondary: #f0ae76;
+  --color-success: #6fc090;
+  --color-pink: #ef9fc2;
+  --color-blue: #85b6e3;
+  --color-text: #2e2438;
+  --color-text-secondary: #7c7089;
+  --color-danger: #d9807d;
+  --shadow-soft: 0 10px 30px -12px rgba(150, 120, 170, 0.18);
+}
+
+/* Mono Elegant — dark, near-grayscale with a single gold accent. Minimal, refined. */
+[data-theme="mono-elegant"] {
+  --color-bg: #0c0c0e;
+  --color-bg-secondary: #131315;
+  --color-card: #1b1b1e;
+  --color-hover: #252528;
+  --color-border: #333336;
+  --color-primary: #e3e3e8;
+  --color-primary-dim: #a3a3aa;
+  --color-secondary: #d4af6a;
+  --color-success: #7fbf8f;
+  --color-pink: #c3a0d1;
+  --color-blue: #8fa3c4;
+  --color-text: #f5f5f7;
+  --color-text-secondary: #8e8e96;
+  --color-danger: #d97676;
+  --shadow-soft: 0 10px 30px -12px rgba(0, 0, 0, 0.7);
+}
+
+/* Lavender Dream — light, soft purple. Dreamy, imaginative. */
+[data-theme="lavender-dream"] {
+  --color-bg: #faf8ff;
+  --color-bg-secondary: #f1ecfc;
+  --color-card: #ffffff;
+  --color-hover: #e9e0f9;
+  --color-border: #d9cbf0;
+  --color-primary: #8a6fd6;
+  --color-primary-dim: #6b52b0;
+  --color-secondary: #e8a94f;
+  --color-success: #4f9e72;
+  --color-pink: #d978a8;
+  --color-blue: #5b8fd1;
+  --color-text: #241f38;
+  --color-text-secondary: #6b6280;
+  --color-danger: #c0504d;
+  --shadow-soft: 0 10px 30px -12px rgba(120, 100, 180, 0.18);
+}
+
+/* Rose Quartz — light, warm rose/pink. Soft, romantic. */
+[data-theme="rose-quartz"] {
+  --color-bg: #fff8f8;
+  --color-bg-secondary: #fceef0;
+  --color-card: #ffffff;
+  --color-hover: #fadde3;
+  --color-border: #f0c5cf;
+  --color-primary: #d6698c;
+  --color-primary-dim: #b14f6e;
+  --color-secondary: #d9a05c;
+  --color-success: #4a9873;
+  --color-pink: #e88fac;
+  --color-blue: #7a9bc4;
+  --color-text: #341f28;
+  --color-text-secondary: #8a6b73;
+  --color-danger: #c0504d;
+  --shadow-soft: 0 10px 30px -12px rgba(180, 100, 120, 0.18);
+}
+
 @theme inline {
   --color-bg: var(--color-bg);
   --color-bg-secondary: var(--color-bg-secondary);
@@ -115,6 +229,24 @@ body {
   color: var(--color-text);
   font-family: var(--font-body);
   -webkit-font-smoothing: antialiased;
+}
+
+/* Tailwind's preflight resets <button> to `cursor: default` — restore the normal
+   pointer cursor on every clickable control so hovering any button, toggle or
+   role="button" element actually looks clickable. Disabled controls keep the
+   not-allowed cursor instead of pointer. */
+button:not(:disabled),
+[role="button"]:not([aria-disabled="true"]),
+input[type="button"]:not(:disabled),
+input[type="submit"]:not(:disabled),
+input[type="reset"]:not(:disabled),
+label[for] {
+  cursor: pointer;
+}
+
+button:disabled,
+[role="button"][aria-disabled="true"] {
+  cursor: not-allowed;
 }
 
 ::selection {

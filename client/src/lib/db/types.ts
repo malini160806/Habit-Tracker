@@ -2,7 +2,9 @@
 // (yyyy-MM-dd for day keys, full ISO for timestamps) so they sort naturally
 // and survive structured-clone/IndexedDB round-trips.
 
-export type ThemeName = 'midnight-garden' | 'obsidian-gold' | 'forest-green' | 'warm-light'
+export type ThemeName =
+  | 'midnight-garden' | 'obsidian-gold' | 'forest-green' | 'warm-light'
+  | 'ocean-calm' | 'sunset-energy' | 'soft-pastel' | 'mono-elegant' | 'lavender-dream' | 'rose-quartz'
 
 export type HabitFrequency = 'daily' | 'weekly' | 'weekdays' | 'custom'
 

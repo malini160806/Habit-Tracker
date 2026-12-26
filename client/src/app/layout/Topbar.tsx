@@ -8,6 +8,7 @@ import { apiEnabled } from '@/lib/api/client'
 import { useLogout } from '@/lib/auth/useLogout'
 import { NAV_GROUPS } from './navConfig'
 import { QuickAddButton } from '@/components/widgets/QuickAddButton'
+import { ThemeMenu } from './ThemeMenu'
 
 function pageTitle(pathname: string): string {
   for (const group of NAV_GROUPS) {
@@ -44,6 +45,7 @@ export function Topbar() {
 
       <div className="flex items-center gap-2.5 shrink-0">
         <QuickAddButton />
+        <ThemeMenu />
         <AccountMenu name={user?.name} avatarColor={user?.avatarColor} />
       </div>
     </header>

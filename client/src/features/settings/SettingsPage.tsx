@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/Button'
 import { Input, Label, Select } from '@/components/ui/Field'
 import { AccountSection } from './AccountSection'
 import { CustomizeWorkspaceSection } from './CustomizeWorkspaceSection'
+import { ThemePickerSection } from './ThemePickerSection'
 import { useCurrentUser, useCurrentUserId, useSettings } from '@/lib/hooks/useCurrentUser'
 import { useSessionStore } from '@/lib/stores/sessionStore'
 import { useUiStore } from '@/lib/stores/uiStore'
@@ -12,14 +13,7 @@ import { db } from '@/lib/db/db'
 import { exportBackup, importBackup, resetAllData, deleteAccount } from '@/lib/actions/backupActions'
 import { createGuestUser } from '@/lib/db/seed'
 import { todayKey } from '@/lib/utils/dates'
-import type { AppSettings, ThemeName } from '@/lib/db/types'
-
-const THEMES: { value: ThemeName; label: string }[] = [
-  { value: 'midnight-garden', label: 'Midnight Garden' },
-  { value: 'obsidian-gold', label: 'Obsidian Gold' },
-  { value: 'forest-green', label: 'Forest Green' },
-  { value: 'warm-light', label: 'Warm Light' },
-]
+import type { AppSettings } from '@/lib/db/types'
 
 export default function SettingsPage() {
   const userId = useCurrentUserId()
@@ -120,20 +114,10 @@ export default function SettingsPage() {
         </div>
       </Card>
 
+      <ThemePickerSection settings={settings} />
+
       <Card className="!p-5">
         <p className="text-[14px] mb-3" style={{ fontFamily: 'var(--font-display)' }}>Appearance</p>
-        <div className="grid grid-cols-2 gap-3 mb-4">
-          {THEMES.map((t) => (
-            <button
-              key={t.value}
-              onClick={() => updateSettings('theme', t.value)}
-              className="rounded-xl border px-3 py-2.5 text-[12.5px] text-left"
-              style={{ borderColor: settings.theme === t.value ? 'var(--color-primary)' : 'var(--color-border)', background: 'var(--color-bg-secondary)' }}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
         <div className="grid grid-cols-2 gap-3">
           <div>
             <Label>Animation intensity</Label>
