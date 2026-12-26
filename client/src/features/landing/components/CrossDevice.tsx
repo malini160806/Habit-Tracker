@@ -49,13 +49,13 @@ export function CrossDevice() {
           </div>
         </div>
 
-        <div className="relative flex items-center justify-center gap-5">
+        <div className="relative flex flex-col sm:flex-row items-center justify-center gap-5">
           <motion.div
             initial={{ opacity: 0, x: -20 }}
             whileInView={{ opacity: 1, x: 0 }}
             viewport={{ once: true }}
             transition={{ duration: 0.5 }}
-            className="rounded-2xl border p-3 w-[210px]"
+            className="rounded-2xl border p-3 w-full max-w-[210px]"
             style={{ background: 'var(--color-card)', borderColor: 'var(--color-border)', boxShadow: 'var(--shadow-soft)' }}
           >
             <div className="flex items-center gap-1.5 mb-2 text-[10px]" style={{ color: 'var(--color-text-secondary)' }}>
@@ -67,7 +67,7 @@ export function CrossDevice() {
           <motion.div
             animate={{ rotate: [0, 10, 0, -10, 0] }}
             transition={{ duration: 3, repeat: Infinity, ease: 'easeInOut' }}
-            className="h-9 w-9 rounded-full grid place-items-center shrink-0"
+            className="h-9 w-9 rounded-full grid place-items-center shrink-0 rotate-90 sm:rotate-0"
             style={{ background: 'var(--color-card)', border: '1px solid var(--color-border)' }}
           >
             <RefreshCw className="h-4 w-4" style={{ color: 'var(--color-primary)' }} />
@@ -78,7 +78,7 @@ export function CrossDevice() {
             whileInView={{ opacity: 1, x: 0 }}
             viewport={{ once: true }}
             transition={{ duration: 0.5, delay: 0.1 }}
-            className="rounded-2xl border p-3 w-[150px]"
+            className="rounded-2xl border p-3 w-full max-w-[150px]"
             style={{ background: 'var(--color-card)', borderColor: 'var(--color-border)', boxShadow: 'var(--shadow-soft)' }}
           >
             <div className="flex items-center gap-1.5 mb-2 text-[10px]" style={{ color: 'var(--color-text-secondary)' }}>

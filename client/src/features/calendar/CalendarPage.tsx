@@ -42,11 +42,11 @@ export default function CalendarPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-[22px]" style={{ fontFamily: 'var(--font-display)' }}>Calendar</h2>
         <div className="flex items-center gap-2">
           <Button variant="secondary" size="sm" onClick={() => setMonth((m) => addMonths(m, -1))}><ChevronLeft className="h-4 w-4" /></Button>
-          <p className="text-[14px] w-[140px] text-center" style={{ fontFamily: 'var(--font-display)' }}>{format(month, 'MMMM yyyy')}</p>
+          <p className="text-[14px] min-w-[120px] text-center" style={{ fontFamily: 'var(--font-display)' }}>{format(month, 'MMMM yyyy')}</p>
           <Button variant="secondary" size="sm" onClick={() => setMonth((m) => addMonths(m, 1))}><ChevronRight className="h-4 w-4" /></Button>
         </div>
       </div>

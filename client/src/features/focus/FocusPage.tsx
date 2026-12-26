@@ -86,7 +86,7 @@ export default function FocusPage() {
         </div>
       </ProgressRing>
 
-      <div className="flex gap-2.5 mt-7">
+      <div className="flex flex-wrap justify-center gap-2.5 mt-7">
         {!active ? (
           PRESETS.map((p) => <Button key={p.type} onClick={() => start(p.type, p.minutes)}><Play className="h-4 w-4" /> {p.label} ({p.minutes}m)</Button>)
         ) : (

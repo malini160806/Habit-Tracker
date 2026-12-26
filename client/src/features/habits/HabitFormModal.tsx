@@ -121,7 +121,7 @@ export function HabitFormModal({ open, onClose, habit }: { open: boolean; onClos
           <Label>Color</Label>
           <div className="flex gap-2">
             {COLORS.map((c) => (
-              <label key={c} className="h-7 w-7 rounded-full cursor-pointer ring-offset-2" style={{ background: c }}>
+              <label key={c} className="h-8 w-8 rounded-full cursor-pointer ring-offset-2" style={{ background: c }}>
                 <input type="radio" value={c} {...register('color')} className="sr-only" />
               </label>
             ))}

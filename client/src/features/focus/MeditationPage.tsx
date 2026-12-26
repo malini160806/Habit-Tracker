@@ -64,7 +64,7 @@ export default function MeditationPage() {
         )}
 
         {minutes === null ? (
-          <div className="flex gap-2 mt-6">
+          <div className="flex flex-wrap justify-center gap-2 mt-6">
             {DURATIONS.map((d) => (
               <Button key={d} variant="secondary" onClick={() => setMinutes(d)}>{d} min</Button>
             ))}

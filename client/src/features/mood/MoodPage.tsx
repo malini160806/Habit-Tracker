@@ -50,7 +50,7 @@ export default function MoodPage() {
 
       <Card className="!p-5">
         <p className="text-[12.5px] mb-3" style={{ color: 'var(--color-text-secondary)' }}>How's your mood right now?</p>
-        <div className="flex justify-between max-w-[420px]">
+        <div className="flex flex-wrap justify-center gap-2 max-w-[420px]">
           {MOODS.map((m) => (
             <button key={m.level} onClick={() => set({ mood: m.level })} className="flex flex-col items-center gap-1.5 p-2" style={{ opacity: entry?.mood && entry.mood !== m.level ? 0.4 : 1 }}>
               <m.icon className="h-8 w-8" style={{ color: entry?.mood === m.level ? m.color : 'var(--color-text-secondary)' }} />

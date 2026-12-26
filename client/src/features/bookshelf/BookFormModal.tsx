@@ -76,7 +76,7 @@ export function BookFormModal({ open, onClose, book }: { open: boolean; onClose:
           <Label>Cover color</Label>
           <div className="flex gap-2">
             {COVER_COLORS.map((c) => (
-              <label key={c} className="h-7 w-7 rounded-md cursor-pointer" style={{ background: c }}>
+              <label key={c} className="h-8 w-8 rounded-md cursor-pointer" style={{ background: c }}>
                 <input type="radio" value={c} {...register('coverColor')} className="sr-only" />
               </label>
             ))}

@@ -118,7 +118,7 @@ export function Hero() {
             initial={{ opacity: 0, y: -10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, delay: 0.6 }}
-            className="absolute -top-5 -right-4 md:-right-8 rounded-xl border px-3 py-2 text-[11.5px] flex items-center gap-1.5"
+            className="hidden sm:flex absolute -top-5 -right-4 md:-right-8 rounded-xl border px-3 py-2 text-[11.5px] items-center gap-1.5"
             style={{ background: 'var(--color-card)', borderColor: 'var(--color-border)', boxShadow: 'var(--shadow-soft)' }}
           >
             <Sparkles className="h-3.5 w-3.5" style={{ color: 'var(--color-secondary)' }} />
@@ -129,7 +129,7 @@ export function Hero() {
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, delay: 0.75 }}
-            className="absolute -bottom-5 -left-4 md:-left-8 rounded-xl border px-3 py-2 text-[11.5px] flex items-center gap-1.5"
+            className="hidden sm:flex absolute -bottom-5 -left-4 md:-left-8 rounded-xl border px-3 py-2 text-[11.5px] items-center gap-1.5"
             style={{ background: 'var(--color-card)', borderColor: 'var(--color-border)', boxShadow: 'var(--shadow-soft)' }}
           >
             <Flame className="h-3.5 w-3.5" style={{ color: 'var(--color-secondary)' }} />

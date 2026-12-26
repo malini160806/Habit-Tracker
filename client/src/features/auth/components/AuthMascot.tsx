@@ -79,7 +79,7 @@ export function AuthMascot({ pose, bubble, size = 200, pointerX, pointerY }: Aut
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 4, scale: 0.94 }}
             transition={{ duration: 0.25 }}
-            className="absolute -top-2 left-1/2 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-xl px-3 py-1.5 text-[12.5px] font-medium z-10"
+            className="absolute -top-2 left-1/2 -translate-x-1/2 -translate-y-full max-w-[220px] text-center rounded-xl px-3 py-1.5 text-[12.5px] font-medium z-10"
             style={{ background: 'var(--color-card)', color: 'var(--color-text)', border: '1px solid var(--color-border)', boxShadow: 'var(--shadow-soft)' }}
           >
             {bubble}

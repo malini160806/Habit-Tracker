@@ -139,7 +139,7 @@ export function LearningTopicModal({ open, onClose, onSave, initial, existingCat
                 key={c}
                 type="button"
                 onClick={() => set('color', c)}
-                className="h-7 w-7 rounded-full border-2"
+                className="h-8 w-8 rounded-full border-2"
                 style={{ background: c, borderColor: value.color === c ? 'var(--color-text)' : 'transparent' }}
                 aria-label={`Use color ${c}`}
               />
