@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /today
+Disallow: /onboarding
+Disallow: /settings
+
+Sitemap: https://habit-tracker-gamma-kohl-27.vercel.app/sitemap.xml

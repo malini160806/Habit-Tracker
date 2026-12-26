@@ -58,6 +58,7 @@ function AccountMenu({ name, avatarColor }: { name?: string; avatarColor?: strin
   const isAuthenticated = useSessionStore((s) => s.isAuthenticated)
   const email = useSessionStore((s) => s.email)
   const { handleLogout, loggingOut } = useLogout()
+  const requestConfirm = useUiStore((s) => s.requestConfirm)
   const [open, setOpen] = useState(false)
 
   return (
@@ -124,7 +125,13 @@ function AccountMenu({ name, avatarColor }: { name?: string; avatarColor?: strin
               type="button"
               onClick={() => {
                 setOpen(false)
-                void handleLogout()
+                requestConfirm({
+                  title: 'Log out of Life OS?',
+                  description: 'You will need to sign in again to access your workspace.',
+                  confirmLabel: 'Log out',
+                  danger: true,
+                  onConfirm: () => handleLogout(),
+                })
               }}
               disabled={loggingOut}
               className="w-full flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-[var(--color-hover)] disabled:opacity-50"

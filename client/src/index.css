@@ -135,6 +135,20 @@ body {
   border-radius: 999px;
 }
 
+/* Browser autofill: Chrome/Safari paint autofilled inputs with their own opaque
+   white background + black text by default, which otherwise shows up as a bright
+   white box against this app's dark surfaces. The long transition-delay trick keeps
+   our own background/text colors instead, matching whichever theme is active. */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+input:-webkit-autofill:active {
+  -webkit-text-fill-color: var(--color-text) !important;
+  caret-color: var(--color-text);
+  box-shadow: 0 0 0 1000px var(--color-bg-secondary) inset !important;
+  transition: background-color 600000s 0s, color 600000s 0s;
+}
+
 /* Reduced-motion: disable non-essential animation globally */
 .reduce-motion * {
   animation-duration: 0.001ms !important;

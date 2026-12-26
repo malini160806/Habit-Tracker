@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { Routes, Route, Navigate } from 'react-router-dom'
+import { Routes, Route } from 'react-router-dom'
 import { AppLayout } from '../layout/AppLayout'
 import { CardSkeleton } from '@/components/ui/Skeleton'
 import { RootRedirect } from './RootRedirect'
@@ -7,6 +7,10 @@ import { OnboardingGate } from './OnboardingGate'
 import { ChunkErrorBoundary } from './ChunkErrorBoundary'
 
 const AuthPage = lazy(() => import('@/features/auth/AuthPage').then((m) => ({ default: m.AuthPage })))
+const DemoEntry = lazy(() => import('@/features/demo/DemoEntry'))
+const PrivacyPage = lazy(() => import('@/features/legal/PrivacyPage'))
+const TermsPage = lazy(() => import('@/features/legal/TermsPage'))
+const NotFoundPage = lazy(() => import('@/features/legal/NotFoundPage'))
 
 const TodayPage = lazy(() => import('@/features/dashboard/TodayPage'))
 const WeekPage = lazy(() => import('@/features/calendar/WeekPage'))
@@ -54,8 +58,11 @@ export function AppRouter() {
         <Routes>
           <Route path="/" element={<RootRedirect />} />
           <Route path="/onboarding" element={<OnboardingPage />} />
-          <Route path="/register" element={<AuthPage mode="register" />} />
-          <Route path="/login" element={<AuthPage mode="login" />} />
+          <Route path="/register" element={<AuthPage />} />
+          <Route path="/login" element={<AuthPage />} />
+          <Route path="/demo" element={<DemoEntry />} />
+          <Route path="/privacy" element={<PrivacyPage />} />
+          <Route path="/terms" element={<TermsPage />} />
           <Route element={<OnboardingGate />}>
             <Route element={<AppLayout />}>
               <Route path="/today" element={<TodayPage />} />
@@ -88,7 +95,7 @@ export function AppRouter() {
               <Route path="/settings" element={<SettingsPage />} />
             </Route>
           </Route>
-          <Route path="*" element={<Navigate to="/today" replace />} />
+          <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </Suspense>
     </ChunkErrorBoundary>

@@ -28,6 +28,17 @@ export function AccountSection() {
   const [authModalOpen, setAuthModalOpen] = useState(false)
   const { migration, clearMigration, handleAuthSuccess } = useAuthSuccess()
   const { handleLogout, loggingOut } = useLogout()
+  const requestConfirm = useUiStore((s) => s.requestConfirm)
+
+  function confirmLogout() {
+    requestConfirm({
+      title: 'Log out of Life OS?',
+      description: 'You will need to sign in again to access your workspace.',
+      confirmLabel: 'Log out',
+      danger: true,
+      onConfirm: () => handleLogout(),
+    })
+  }
 
   if (!apiEnabled) {
     return (
@@ -65,7 +76,7 @@ export function AccountSection() {
           <div className="mt-3">
             <div className="flex items-center justify-between">
               <p className="text-[12.5px]" style={{ color: 'var(--color-text-secondary)' }}>{email}</p>
-              <Button variant="secondary" size="sm" onClick={handleLogout} disabled={loggingOut}>
+              <Button variant="secondary" size="sm" onClick={confirmLogout} disabled={loggingOut}>
                 <LogOut className="h-3.5 w-3.5" /> Log out
               </Button>
             </div>

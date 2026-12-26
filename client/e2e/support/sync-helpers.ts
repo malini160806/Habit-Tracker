@@ -1,4 +1,4 @@
-import type { Locator, Page, Response } from '@playwright/test'
+import type { Page, Response } from '@playwright/test'
 import { expect } from '@playwright/test'
 
 /** Generates a unique, obviously-fake test account email so cleanup can find
@@ -184,9 +184,8 @@ export async function goToRouteInApp(page: Page, path: string) {
  * exists" on a same-email retry immediately after an apparently-failed register.
  * So: on a register retry that reports "already exists", the account is real — fall
  * back to logging in with the same credentials instead of hammering register again. */
-async function submitAuthModal(
+async function submitAuthPage(
   page: Page,
-  dialog: Locator,
   mode: 'register' | 'login',
   email: string,
   password: string,
@@ -194,34 +193,37 @@ async function submitAuthModal(
 ) {
   for (let i = 0; i < attempts; i++) {
     const buttonName = mode === 'register' ? 'Create account' : 'Log in'
-    await dialog.getByRole('button', { name: buttonName }).click()
-    const closed = await dialog
-      .waitFor({ state: 'hidden', timeout: 30_000 })
-      .then(() => true)
-      .catch(() => false)
-    if (closed) return
+    await page.getByRole('button', { name: buttonName }).click()
+    // Success signal on the standalone /register or /login page: either it navigates
+    // away (no migration needed), or the migration modal appears on top of it (a
+    // pending guest-data migration keeps this page itself mounted — see
+    // useAuthSuccess's doc comment).
+    const succeeded = await Promise.race([
+      page.waitForURL((url) => !/\/(register|login)$/.test(url.pathname), { timeout: 30_000 }).then(() => true),
+      page.getByRole('dialog').waitFor({ state: 'visible', timeout: 30_000 }).then(() => true),
+    ]).catch(() => false)
+    if (succeeded) return
 
-    if (mode === 'register' && (await dialog.getByText('already exists').isVisible().catch(() => false))) {
+    if (mode === 'register' && (await page.getByText('already exists').isVisible().catch(() => false))) {
       // The first attempt's write actually landed server-side despite the client timing
       // out — switch to logging in with the same credentials instead of retrying register.
-      await dialog.getByText('Already have an account? Log in').click()
-      const loginDialog = page.getByRole('dialog', { name: 'Log in' })
-      await loginDialog.locator('input[type="email"]').fill(email)
-      await loginDialog.locator('input[type="password"]').fill(password)
+      await page.getByText('Already have an account? Log in').click()
+      await page.locator('input[type="email"]').fill(email)
+      await page.locator('input[type="password"]').fill(password)
       // Recurse with a FRESH attempts budget rather than `continue`-ing the same loop:
       // under real connection-pool pressure, discovering "already exists" can itself
       // take more than one register attempt (confirmed live: a transient 500, then a
       // client-side timeout, before the third and FINAL attempt finally surfaced the
       // real 409 conflict) — by which point `continue` had already consumed the loop's
       // last iteration just to detect the conflict, so it exited having never once
-      // attempted the login submit at all. No request, no error, no closed dialog —
+      // attempted the login submit at all. No request, no error, no page navigation —
       // the caller's later "are we authenticated" check simply failed instead.
-      return submitAuthModal(page, loginDialog, 'login', email, password, attempts)
+      return submitAuthPage(page, 'login', email, password, attempts)
     }
     if (i === attempts - 1) {
-      throw new Error(`Auth modal never closed after ${attempts} attempts (last mode: ${currentMode}) — see error text on page for the underlying failure.`)
+      throw new Error(`Auth page never signaled success after ${attempts} attempts (mode: ${mode}) — see error text on page for the underlying failure.`)
     }
-    // Still open for some other (likely transient) reason — give the backend a beat.
+    // Still on the same page for some other (likely transient) reason — give the backend a beat.
     await page.waitForTimeout(2_000)
   }
 }
@@ -234,24 +236,22 @@ async function submitAuthModal(
  *  using `input[type=...]` (stable, real attributes) and field order instead. */
 export async function registerNewAccount(page: Page, email: string, password: string, name: string) {
   watchFor429s(page)
-  await page.goto('/')
-  await passOnboardingIfShown(page) // the guest profile's own onboarding, if shown
-  await page.goto('/settings')
-  await page.getByText('Log in or create account').click()
-  await page.getByText("Don't have an account? Create one").click()
-  const dialog = page.getByRole('dialog', { name: 'Create account' })
-  await dialog.locator('input[type="email"]').fill(email)
-  await dialog.locator('input[type="password"]').fill(password)
+  // The landing (sign in / sign up) is the front door now — see RootRedirect/
+  // OnboardingGate's `guestModeConfirmed` gate — so this goes straight to /register
+  // rather than through a guest-mode detour into Settings' auth modal.
+  await page.goto('/register')
+  await page.locator('input[type="email"]').fill(email)
+  await page.locator('input[type="password"]').fill(password)
   // Name is the only remaining field — the first input that isn't email/password.
-  await dialog.locator('input').first().fill(name)
-  await submitAuthModal(page, dialog, 'register', email, password)
-  // The guest's onboarding-skip seeded 5 default habits, so this always shows next —
-  // skipping it is what actually reaches `setAuthenticated` (see the doc comment).
+  await page.locator('input').first().fill(name)
+  await submitAuthPage(page, 'register', email, password)
+  // Only shows if this device had local guest data from before (e.g. a prior
+  // "Continue as guest" session) — a no-op otherwise.
   await passMigrationModalIfShown(page)
   // The newly-created account's own onboardingComplete is false, so the gate may
-  // immediately redirect away from /settings — handle that, then confirm we're
-  // actually authenticated. Must be a client-side nav (see goToSettingsInApp) since
-  // the auth success that just happened kicked off a background sync cycle.
+  // redirect to /onboarding — handle that, then confirm we're actually authenticated.
+  // Must be a client-side nav (see goToRouteInApp) since the auth success that just
+  // happened kicked off a background sync cycle.
   await passOnboardingIfShown(page)
   await goToRouteInApp(page, '/settings')
   await expect(page.getByText(email)).toBeVisible({ timeout: 20_000 })
@@ -262,14 +262,10 @@ export async function registerNewAccount(page: Page, email: string, password: st
  *  local onboarding flag is per-device/per-IndexedDB, not synced — see SYNC_COVERAGE.md). */
 export async function loginExistingAccount(page: Page, email: string, password: string) {
   watchFor429s(page)
-  await page.goto('/')
-  await passOnboardingIfShown(page)
-  await page.goto('/settings')
-  await page.getByText('Log in or create account').click()
-  const dialog = page.getByRole('dialog', { name: 'Log in' })
-  await dialog.locator('input[type="email"]').fill(email)
-  await dialog.locator('input[type="password"]').fill(password)
-  await submitAuthModal(page, dialog, 'login', email, password)
+  await page.goto('/login')
+  await page.locator('input[type="email"]').fill(email)
+  await page.locator('input[type="password"]').fill(password)
+  await submitAuthPage(page, 'login', email, password)
   await passMigrationModalIfShown(page)
   await passOnboardingIfShown(page)
   await goToRouteInApp(page, '/settings')

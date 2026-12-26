@@ -3,7 +3,9 @@ import { Sun, ListChecks, Sprout, Flower2, Menu } from 'lucide-react'
 import { Sidebar } from './Sidebar'
 import { Topbar } from './Topbar'
 import { MobileNav } from './MobileNav'
+import { DemoBanner } from './DemoBanner'
 import { useUiStore } from '@/lib/stores/uiStore'
+import { useSessionStore } from '@/lib/stores/sessionStore'
 
 const MOBILE_TABS = [
   { label: 'Today', to: '/today', icon: Sun },
@@ -14,12 +16,14 @@ const MOBILE_TABS = [
 
 export function AppLayout() {
   const setMobileNavOpen = useUiStore((s) => s.setMobileNavOpen)
+  const isDemo = useSessionStore((s) => s.isDemo)
 
   return (
     <div className="flex min-h-screen" style={{ background: 'var(--color-bg)', color: 'var(--color-text)' }}>
       <Sidebar />
       <MobileNav />
       <div className="flex-1 min-w-0 flex flex-col pb-16 md:pb-0">
+        {isDemo && <DemoBanner />}
         <Topbar />
         <main className="flex-1 px-4 md:px-7 py-5 md:py-7 max-w-[1680px] w-full mx-auto">
           <Outlet />
