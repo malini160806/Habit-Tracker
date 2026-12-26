@@ -455,6 +455,9 @@ export interface LearningTrack {
   sortOrder?: number
   createdAt?: string
   updatedAt?: string
+  // --- Phase 8 sync metadata (optional: absent on rows never synced) ---
+  version?: number
+  deletedAt?: string
 }
 
 export interface ProjectTask {
@@ -594,6 +597,7 @@ export type SyncEntityType =
   | 'achievement'
   | 'visionBoard'
   | 'visionCard'
+  | 'learningTrack'
 export type SyncOperation = 'CREATE' | 'UPDATE' | 'DELETE' | 'UPSERT'
 export type SyncQueueStatus = 'PENDING' | 'PROCESSING' | 'FAILED' | 'CONFLICT'
 

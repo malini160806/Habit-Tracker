@@ -57,6 +57,7 @@ model User {
   freelanceProjects   FreelanceProject[]
   financeTransactions FinanceTransaction[]
   notes               Note[]
+  learningTracks      LearningTrack[]
   projects            Project[]
   xpTransactions      XpTransaction[]
   achievements        Achievement[]
@@ -620,6 +621,47 @@ model Note {
   @@index([userId])
   @@index([userId, deletedAt])
   @@map("notes")
+}
+
+// A user-created learning topic (client/src/lib/db/types.ts's LearningTrack) — e.g.
+// "Guitar", "Spanish", "System design". `topic` is kept for backward compatibility
+// with the field name the client has used since before this model existed.
+// `resources`/`milestones` are loosely-typed JSON arrays (same pattern as
+// Goal.milestones below) rather than normalized child tables, matching how the
+// client itself stores them.
+model LearningTrack {
+  id                         String    @id @default(uuid())
+  userId                     String
+  user                       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  topic                      String
+  status                     String    @default("not-started")
+  progressPct                Float     @default(0)
+  notes                      String?
+  description                String?
+  icon                       String?
+  color                      String?
+  category                   String?
+  difficulty                 String?
+  startDate                  String?
+  targetDate                 String?
+  targetFrequency            String?
+  targetAmount               String?
+  resources                  Json      @default("[]")
+  milestones                 Json      @default("[]")
+  autoProgressFromMilestones Boolean   @default(false)
+  loggedMinutes              Int       @default(0)
+  archived                   Boolean   @default(false)
+  pinned                     Boolean   @default(false)
+  sortOrder                  Int       @default(0)
+  createdAt                  DateTime  @default(now())
+  updatedAt                  DateTime  @updatedAt
+  // --- Phase 8 sync metadata (additive) ---
+  version                    Int       @default(1)
+  deletedAt                  DateTime?
+
+  @@index([userId])
+  @@index([userId, deletedAt])
+  @@map("learning_tracks")
 }
 
 model Project {

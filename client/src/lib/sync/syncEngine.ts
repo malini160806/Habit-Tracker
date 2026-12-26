@@ -37,6 +37,7 @@ const ALL_TABLES = [
   db.achievements,
   db.visionBoards,
   db.visionCards,
+  db.learningTracks,
   db.syncQueue,
 ] as const;
 

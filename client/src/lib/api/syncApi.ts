@@ -25,7 +25,7 @@ const GENERIC_MIGRATION_TYPES: SyncEntityType[] = [
   'goal', 'project', 'journalEntry', 'note', 'book', 'vocabWord',
   'waterLog', 'sleepLog', 'exerciseLog', 'wellnessLog', 'focusSession',
   'dsaProblem', 'placementApplication', 'freelanceClient', 'freelanceProject',
-  'financeTransaction', 'visionBoard', 'visionCard',
+  'financeTransaction', 'visionBoard', 'visionCard', 'learningTrack',
 ]
 
 export interface GuestDataSummary {

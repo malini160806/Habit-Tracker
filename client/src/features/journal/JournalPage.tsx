@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Search, NotebookPen } from 'lucide-react'
+import { Search, NotebookPen, Trash2 } from 'lucide-react'
 import { Card } from '@/components/ui/Card'
 import { Input, Textarea, Label } from '@/components/ui/Field'
 import { TagListEditor } from '@/components/ui/TagListEditor'
@@ -8,7 +8,7 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { db } from '@/lib/db/db'
 import { useCurrentUserId } from '@/lib/hooks/useCurrentUser'
 import { useUiStore } from '@/lib/stores/uiStore'
-import { upsertTodayJournalField } from '@/lib/actions/journalActions'
+import { upsertTodayJournalField, deleteJournalEntry } from '@/lib/actions/journalActions'
 import { todayKey } from '@/lib/utils/dates'
 import { format, parseISO } from 'date-fns'
 
@@ -25,6 +25,8 @@ export default function JournalPage() {
   const [date, setDate] = useState(todayKey())
   const [search, setSearch] = useState('')
   const pushCelebration = useUiStore((s) => s.pushCelebration)
+  const pushToast = useUiStore((s) => s.pushToast)
+  const requestConfirm = useUiStore((s) => s.requestConfirm)
 
   const entry = useLiveQuery(() => (userId ? db.journalEntries.where({ userId, date }).first() : undefined), [userId, date])
   const allEntries = useLiveQuery(() => (userId ? db.journalEntries.where('userId').equals(userId).reverse().sortBy('date') : []), [userId]) ?? []
@@ -50,6 +52,22 @@ export default function JournalPage() {
     await upsertTodayJournalField(userId, { [field]: value }, date)
   }
 
+  function confirmDeleteEntry() {
+    if (!entry) return
+    requestConfirm({
+      title: `Delete the ${format(parseISO(date), 'd MMM yyyy')} entry?`,
+      description: 'This permanently deletes this journal entry, including its prompts, free writing, gratitude list and tags. This cannot be undone.',
+      confirmLabel: 'Delete',
+      danger: true,
+      onConfirm: async () => {
+        await deleteJournalEntry(entry.id)
+        setPrompts({})
+        setFreeWriting('')
+        pushToast({ message: 'Journal entry deleted', variant: 'info' })
+      },
+    })
+  }
+
   const filtered = search.trim()
     ? allEntries.filter((e) =>
         [e.reflection, e.freeWriting, e.oneLineMemory, ...(e.tags ?? [])].join(' ').toLowerCase().includes(search.toLowerCase()),
@@ -65,7 +83,19 @@ export default function JournalPage() {
         </div>
 
         <Card className="!p-5 space-y-4">
-          <p className="text-[12px] uppercase tracking-wide" style={{ color: 'var(--color-primary)' }}>{format(parseISO(date), 'EEEE, d MMMM yyyy')}</p>
+          <div className="flex items-center justify-between">
+            <p className="text-[12px] uppercase tracking-wide" style={{ color: 'var(--color-primary)' }}>{format(parseISO(date), 'EEEE, d MMMM yyyy')}</p>
+            {entry && (
+              <button
+                type="button"
+                onClick={confirmDeleteEntry}
+                className="flex items-center gap-1 text-[11.5px]"
+                style={{ color: 'var(--color-danger)' }}
+              >
+                <Trash2 className="h-3.5 w-3.5" /> Delete entry
+              </button>
+            )}
+          </div>
 
           {PROMPTS.map((p) => (
             <div key={p.key}>

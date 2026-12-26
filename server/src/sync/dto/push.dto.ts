@@ -25,6 +25,7 @@ export const SYNC_ENTITY_TYPES = [
   'achievement',
   'visionBoard',
   'visionCard',
+  'learningTrack',
 ] as const;
 export const SYNC_OPERATIONS = ['CREATE', 'UPDATE', 'DELETE', 'UPSERT'] as const;
 

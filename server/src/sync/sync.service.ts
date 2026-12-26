@@ -23,6 +23,7 @@ import { financeTransactionHandler } from './handlers/finance-transaction.handle
 import { achievementHandler } from './handlers/achievement.handler.js';
 import { visionBoardHandler } from './handlers/vision-board.handler.js';
 import { visionCardHandler } from './handlers/vision-card.handler.js';
+import { learningTrackHandler } from './handlers/learning-track.handler.js';
 import { SyncChangeService } from './sync-change.service.js';
 import { AchievementsService } from '../achievements/achievements.service.js';
 import type { SyncEntityHandler } from './interfaces/sync.interfaces.js';
@@ -82,6 +83,7 @@ export class SyncService {
       achievement: achievementHandler,
       visionBoard: visionBoardHandler,
       visionCard: visionCardHandler,
+      learningTrack: learningTrackHandler,
     };
   }
 

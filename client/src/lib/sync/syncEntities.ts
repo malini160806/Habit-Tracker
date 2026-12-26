@@ -27,4 +27,5 @@ export const TABLE_FOR_ENTITY: Record<SyncEntityType, string> = {
   achievement: 'achievements',
   visionBoard: 'visionBoards',
   visionCard: 'visionCards',
+  learningTrack: 'learningTracks',
 }
