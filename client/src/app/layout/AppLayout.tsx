@@ -4,10 +4,12 @@ import { Sidebar } from './Sidebar'
 import { Topbar } from './Topbar'
 import { MobileNav } from './MobileNav'
 import { DemoBanner } from './DemoBanner'
+import { resolveNavItems } from './navConfig'
 import { useUiStore } from '@/lib/stores/uiStore'
 import { useSessionStore } from '@/lib/stores/sessionStore'
+import { useSettings } from '@/lib/hooks/useCurrentUser'
 
-const MOBILE_TABS = [
+const DEFAULT_MOBILE_TABS = [
   { label: 'Today', to: '/today', icon: Sun },
   { label: 'Tasks', to: '/tasks', icon: ListChecks },
   { label: 'Habits', to: '/habits', icon: Sprout },
@@ -17,6 +19,13 @@ const MOBILE_TABS = [
 export function AppLayout() {
   const setMobileNavOpen = useUiStore((s) => s.setMobileNavOpen)
   const isDemo = useSessionStore((s) => s.isDemo)
+  const settings = useSettings()
+
+  // Pinning modules in Settings → Customize Workspace overrides the default bottom
+  // tabs (capped at 4 so touch targets stay comfortable) — with nothing pinned, the
+  // original fixed defaults are unchanged.
+  const pinned = resolveNavItems(settings ?? {}).filter((i) => i.pinned && !i.hidden).slice(0, 4)
+  const MOBILE_TABS = pinned.length > 0 ? pinned : DEFAULT_MOBILE_TABS
 
   return (
     <div className="flex min-h-screen" style={{ background: 'var(--color-bg)', color: 'var(--color-text)' }}>

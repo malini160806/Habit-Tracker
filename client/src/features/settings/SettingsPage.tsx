@@ -4,6 +4,7 @@ import { Card } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { Input, Label, Select } from '@/components/ui/Field'
 import { AccountSection } from './AccountSection'
+import { CustomizeWorkspaceSection } from './CustomizeWorkspaceSection'
 import { useCurrentUser, useCurrentUserId, useSettings } from '@/lib/hooks/useCurrentUser'
 import { useSessionStore } from '@/lib/stores/sessionStore'
 import { useUiStore } from '@/lib/stores/uiStore'
@@ -185,6 +186,8 @@ export default function SettingsPage() {
           </div>
         </div>
       </Card>
+
+      <CustomizeWorkspaceSection settings={settings} />
 
       <Card className="!p-5">
         <p className="text-[14px] mb-3" style={{ fontFamily: 'var(--font-display)' }}>Data management</p>

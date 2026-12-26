@@ -403,13 +403,58 @@ export interface VisionBoard {
   deletedAt?: string
 }
 
+/** 'proficient' is the legacy status value every pre-existing row may still carry
+ *  (the module's original only status before 'paused'/'completed'/'mastered'
+ *  existed) — still valid to read, treated as an alias for 'mastered' everywhere,
+ *  never written by new code. */
+export type LearningStatus = 'not-started' | 'in-progress' | 'paused' | 'completed' | 'mastered' | 'proficient'
+
+export interface LearningResource {
+  id: string
+  label: string
+  url: string
+}
+
+export interface LearningMilestone {
+  id: string
+  title: string
+  done: boolean
+}
+
+/**
+ * A user-created learning topic — anything from "Guitar" to "Java" to "Public
+ * speaking". `topic` is kept as the display name for backward compatibility with
+ * every pre-existing row (the module originally only had topic/status/progressPct/
+ * notes); every field below is additive and optional so old rows keep rendering
+ * correctly without a migration. `status: 'proficient'` is a legacy value from
+ * before 'completed'/'mastered' existed — still accepted on read, never written by
+ * new code (see learningActions.ts).
+ */
 export interface LearningTrack {
   id: string
   userId: string
   topic: string
-  status: 'not-started' | 'in-progress' | 'proficient'
+  status: LearningStatus
   progressPct: number
   notes?: string
+  description?: string
+  icon?: string
+  color?: string
+  category?: string
+  difficulty?: 'beginner' | 'intermediate' | 'advanced'
+  startDate?: string
+  targetDate?: string
+  targetFrequency?: 'daily' | 'weekly'
+  targetAmount?: string // free-form, e.g. "30 minutes" or "2 chapters"
+  resources?: LearningResource[]
+  milestones?: LearningMilestone[]
+  autoProgressFromMilestones?: boolean
+  loggedMinutes?: number
+  archived?: boolean
+  pinned?: boolean
+  sortOrder?: number
+  createdAt?: string
+  updatedAt?: string
 }
 
 export interface ProjectTask {
@@ -506,6 +551,20 @@ export interface AppSettings {
   widgetSizes: Record<string, 'normal' | 'wide'>
   widgetColors: Record<string, string>
   aiConsent: boolean
+  // --- Sidebar / mobile nav customization ("Customize Workspace" in Settings) ---
+  /** Nav item `to` paths (e.g. "/dsa") the user has hidden from their sidebar and
+   *  mobile nav. Hiding a module only affects navigation — its data is untouched. */
+  navHiddenItems?: string[]
+  /** Full flattened display order of nav item `to` paths across all groups. Items
+   *  not listed here keep navConfig's built-in order, appended after the ones that
+   *  are (same reconciliation pattern as dashboard widgets — see
+   *  resolveWidgetOrder/resolveNavGroups). */
+  navOrder?: string[]
+  /** Nav item `to` paths pinned for quick access — drives the mobile bottom tab bar
+   *  once the user has pinned at least one item. */
+  navPinned?: string[]
+  /** Nav item `to` path -> user-chosen display label override. */
+  navCustomLabels?: Record<string, string>
 }
 
 // ---------------------------------------------------------------------------

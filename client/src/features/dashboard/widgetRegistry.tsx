@@ -51,3 +51,20 @@ export const WIDGET_REGISTRY: WidgetDef[] = [
 ]
 
 export const WIDGET_MAP = new Map(WIDGET_REGISTRY.map((w) => [w.id, w]))
+
+/**
+ * The customization UI and the dashboard itself both used to iterate directly over
+ * `settings.dashboardWidgetOrder` — but that array only ever contains whatever
+ * widgets were present the *last* time it was written (originally just the ~10
+ * onboarding defaults). A widget never added to it couldn't be reordered, toggled
+ * back on, or even seen in the customizer, because it simply wasn't in the list
+ * being mapped over — not because it was hidden. This reconciles the saved order
+ * with the full registry so every widget is always representable: known ids keep
+ * their saved relative order, unknown/removed ids are dropped, and any registry
+ * widget missing from the saved order is appended at the end.
+ */
+export function resolveWidgetOrder(savedOrder: string[]): string[] {
+  const known = savedOrder.filter((id) => WIDGET_MAP.has(id))
+  const missing = WIDGET_REGISTRY.map((w) => w.id).filter((id) => !known.includes(id))
+  return [...known, ...missing]
+}

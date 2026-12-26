@@ -11,6 +11,13 @@ import { db } from '@/lib/db/db'
 import { DEFAULT_HABITS, seedDefaultHabits } from '@/lib/db/seed'
 import { createId } from '@/lib/utils/id'
 
+// Purely optional, click-to-add suggestions shown alongside the free-text habit
+// input — never auto-selected and never saved unless the user adds them themselves.
+const HABIT_SUGGESTIONS = [
+  'Wake up early', 'Drink water', 'Exercise', 'Read', 'Meditate', 'Journal',
+  'Sleep on time', 'Practice an instrument', 'Learn a language', 'Stretch',
+]
+
 const STEP_TITLES = [
   'Welcome', 'Your name', 'Your year', 'Top 5 goals', 'Habits to build', 'Habits to quit',
   'Daily rhythm', 'Water goal', 'Reading goal', 'Skills to learn', 'Career goals',
@@ -53,13 +60,15 @@ export default function OnboardingPage() {
       await db.appSettings.update(settings.id, { dashboardWidgetOrder: finalData.widgets })
     }
 
+    // Only ever create habits the user actually typed in "Habits to build" — never a
+    // silent fallback set. A user who skips this step (or types nothing that matches
+    // a known default) gets a genuinely clean workspace with zero habits, per the
+    // "no forced predefined content" principle.
     const matchedDefaults = DEFAULT_HABITS.filter((h) =>
       finalData.habitsToBuild.some((want) => h.name.toLowerCase().includes(want.toLowerCase()) || want.toLowerCase().includes(h.name.toLowerCase())),
     )
     if (matchedDefaults.length > 0) {
       await seedDefaultHabits(userId, matchedDefaults.map((h) => h.name))
-    } else {
-      await seedDefaultHabits(userId, ['Wake up early', 'Drink eight glasses of water', 'Exercise for 30 minutes', 'Read 20 pages', 'Journaling'])
     }
 
     for (const custom of finalData.habitsToBuild) {
@@ -169,6 +178,22 @@ export default function OnboardingPage() {
                 <div>
                   <Label>What habits do you want to build?</Label>
                   <TagListEditor values={data.habitsToBuild} onChange={(v) => update('habitsToBuild', v)} placeholder="e.g. Read daily" />
+                  <p className="text-[11.5px] mt-3 mb-1.5" style={{ color: 'var(--color-text-secondary)' }}>
+                    Just suggestions — tap to add, or type your own above. Nothing here is added automatically.
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {HABIT_SUGGESTIONS.filter((s) => !data.habitsToBuild.includes(s)).map((s) => (
+                      <button
+                        key={s}
+                        type="button"
+                        onClick={() => update('habitsToBuild', [...data.habitsToBuild, s])}
+                        className="rounded-full border px-2.5 py-1 text-[11.5px]"
+                        style={{ borderColor: 'var(--color-border)', color: 'var(--color-text-secondary)' }}
+                      >
+                        + {s}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               )}
 

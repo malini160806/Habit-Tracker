@@ -2,12 +2,15 @@ import { NavLink } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { X, Sparkles } from 'lucide-react'
 import { createPortal } from 'react-dom'
-import { NAV_GROUPS } from './navConfig'
+import { resolveNavGroups } from './navConfig'
 import { useUiStore } from '@/lib/stores/uiStore'
+import { useSettings } from '@/lib/hooks/useCurrentUser'
 
 export function MobileNav() {
   const open = useUiStore((s) => s.mobileNavOpen)
   const setOpen = useUiStore((s) => s.setMobileNavOpen)
+  const settings = useSettings()
+  const navGroups = resolveNavGroups(settings ?? {})
 
   return createPortal(
     <AnimatePresence>
@@ -34,7 +37,7 @@ export function MobileNav() {
               </button>
             </div>
             <nav className="space-y-5">
-              {NAV_GROUPS.map((group) => (
+              {navGroups.map((group) => (
                 <div key={group.title}>
                   <p className="px-2.5 mb-1.5 text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--color-text-secondary)' }}>
                     {group.title}

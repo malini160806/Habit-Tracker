@@ -10,11 +10,20 @@ import { db } from '@/lib/db/db'
 import { useCurrentUserId } from '@/lib/hooks/useCurrentUser'
 import { addVocabWord, reviewVocabWord, deleteVocabWord } from '@/lib/actions/vocabActions'
 import { todayKey } from '@/lib/utils/dates'
+import type { VocabWord } from '@/lib/db/types'
 
 export function VocabularySection() {
   const userId = useCurrentUserId()
   const [formOpen, setFormOpen] = useState(false)
   const [quizMode, setQuizMode] = useState(false)
+  // A frozen snapshot of the due list, taken once when the quiz starts. Reviewing a
+  // word changes its `nextReviewAt`, which — via the live query below — shrinks
+  // `dueToday` mid-session; indexing into that ever-changing array by a running
+  // counter silently skipped whichever word slid into the just-reviewed word's old
+  // slot. Indexing into this stable snapshot instead means every word that was due
+  // when the session started gets shown exactly once, however the live list changes
+  // underneath it.
+  const [quizQueue, setQuizQueue] = useState<VocabWord[]>([])
   const [quizIndex, setQuizIndex] = useState(0)
   const [revealed, setRevealed] = useState(false)
   const [form, setForm] = useState({ word: '', meaning: '', synonyms: '', antonyms: '', example: '' })
@@ -33,15 +42,23 @@ export function VocabularySection() {
     setFormOpen(false)
   }
 
-  const quizWord = dueToday[quizIndex]
+  const quizWord = quizQueue[quizIndex]
+
+  function startQuiz() {
+    setQuizQueue(dueToday)
+    setQuizMode(true)
+    setQuizIndex(0)
+    setRevealed(false)
+  }
 
   async function answer(remembered: boolean) {
     if (!quizWord) return
     await reviewVocabWord(quizWord, remembered)
     setRevealed(false)
-    if (quizIndex + 1 >= dueToday.length) {
+    if (quizIndex + 1 >= quizQueue.length) {
       setQuizMode(false)
       setQuizIndex(0)
+      setQuizQueue([])
     } else {
       setQuizIndex((i) => i + 1)
     }
@@ -52,7 +69,7 @@ export function VocabularySection() {
       <div className="flex items-center justify-between">
         <p className="text-[14px]" style={{ fontFamily: 'var(--font-display)' }}>English vocabulary</p>
         <div className="flex gap-2">
-          {dueToday.length > 0 && <Button size="sm" variant="secondary" onClick={() => { setQuizMode(true); setQuizIndex(0); setRevealed(false) }}>Review ({dueToday.length})</Button>}
+          {dueToday.length > 0 && <Button size="sm" variant="secondary" onClick={startQuiz}>Review ({dueToday.length})</Button>}
           <Button size="sm" onClick={() => setFormOpen(true)}><Plus className="h-3.5 w-3.5" /> Add word</Button>
         </div>
       </div>
@@ -93,7 +110,7 @@ export function VocabularySection() {
         </div>
       </Modal>
 
-      <Modal open={quizMode} onClose={() => setQuizMode(false)} title="Flashcard review" maxWidth="420px">
+      <Modal open={quizMode} onClose={() => { setQuizMode(false); setQuizQueue([]) }} title="Flashcard review" maxWidth="420px">
         {quizWord ? (
           <div className="text-center py-4">
             <p className="text-[22px] mb-4" style={{ fontFamily: 'var(--font-display)' }}>{quizWord.word}</p>
@@ -111,7 +128,7 @@ export function VocabularySection() {
                 <Button size="sm" onClick={() => answer(true)}><Check className="h-3.5 w-3.5" /> Remembered</Button>
               </div>
             )}
-            <p className="text-[11px] mt-4" style={{ color: 'var(--color-text-secondary)' }}>{quizIndex + 1} / {dueToday.length}</p>
+            <p className="text-[11px] mt-4" style={{ color: 'var(--color-text-secondary)' }}>{quizIndex + 1} / {quizQueue.length}</p>
           </div>
         ) : (
           <p className="text-center py-6 text-[13px]" style={{ color: 'var(--color-text-secondary)' }}>All reviewed for today!</p>

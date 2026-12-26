@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { Routes, Route } from 'react-router-dom'
+import { Routes, Route, Navigate } from 'react-router-dom'
 import { AppLayout } from '../layout/AppLayout'
 import { CardSkeleton } from '@/components/ui/Skeleton'
 import { RootRedirect } from './RootRedirect'
@@ -33,7 +33,6 @@ const MeditationPage = lazy(() => import('@/features/focus/MeditationPage'))
 const SleepPage = lazy(() => import('@/features/wellness/SleepPage'))
 const DsaPage = lazy(() => import('@/features/dsa/DsaPage'))
 const PlacementPage = lazy(() => import('@/features/placement/PlacementPage'))
-const SkillsPage = lazy(() => import('@/features/learning/SkillsPage'))
 const FreelancingPage = lazy(() => import('@/features/freelance/FreelancingPage'))
 const FinancePage = lazy(() => import('@/features/finance/FinancePage'))
 const NotesPage = lazy(() => import('@/features/notes/NotesPage'))
@@ -86,7 +85,10 @@ export function AppRouter() {
               <Route path="/sleep" element={<SleepPage />} />
               <Route path="/dsa" element={<DsaPage />} />
               <Route path="/placement" element={<PlacementPage />} />
-              <Route path="/skills" element={<SkillsPage />} />
+              {/* Skill Development used to be a separate page over the same underlying
+                  learningTracks data as Learning — now fully consolidated there
+                  (see LearningPage.tsx's one-time reconciliation effect). */}
+              <Route path="/skills" element={<Navigate to="/learning" replace />} />
               <Route path="/freelancing" element={<FreelancingPage />} />
               <Route path="/finance" element={<FinancePage />} />
               <Route path="/notes" element={<NotesPage />} />

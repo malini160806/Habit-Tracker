@@ -1,6 +1,7 @@
 import { motion } from 'framer-motion'
 import { Flame, Sparkles, CheckCircle2, Circle, TrendingUp, Droplets, Target, Wallet } from 'lucide-react'
 import { ProgressRing } from '@/components/ui/ProgressRing'
+import { CountUp } from './CountUp'
 
 export type PreviewTab = 'dashboard' | 'habits' | 'goals' | 'analytics' | 'garden' | 'finance'
 
@@ -181,9 +182,9 @@ function AnalyticsTab() {
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-3 gap-2.5">
-        {[{ l: 'Avg. completion', v: '82%' }, { l: 'Best streak', v: '21d' }, { l: 'Focus hours', v: '38h' }].map((s) => (
+        {[{ l: 'Avg. completion', v: 82, suffix: '%' }, { l: 'Best streak', v: 21, suffix: 'd' }, { l: 'Focus hours', v: 38, suffix: 'h' }].map((s) => (
           <div key={s.l} className="rounded-xl border p-2.5 text-center" style={{ borderColor: 'var(--color-border)', background: 'var(--color-bg-secondary)' }}>
-            <p className="text-[15px]" style={{ fontFamily: 'var(--font-mono)' }}>{s.v}</p>
+            <p className="text-[15px]" style={{ fontFamily: 'var(--font-mono)' }}><CountUp value={s.v} suffix={s.suffix} /></p>
             <p className="text-[9.5px] mt-0.5" style={{ color: 'var(--color-text-secondary)' }}>{s.l}</p>
           </div>
         ))}

@@ -1,4 +1,6 @@
 import { LandingNav } from './components/LandingNav'
+import { ScrollProgress } from './components/ScrollProgress'
+import { BackToTop } from './components/BackToTop'
 import { Hero } from './components/Hero'
 import { ProductPreview } from './components/ProductPreview'
 import { FeaturesBento } from './components/FeaturesBento'
@@ -18,6 +20,7 @@ import { LandingFooter } from './components/LandingFooter'
 export default function LandingPage() {
   return (
     <div style={{ background: 'var(--color-bg)', color: 'var(--color-text)' }}>
+      <ScrollProgress />
       <LandingNav />
       <main>
         <Hero />
@@ -30,6 +33,7 @@ export default function LandingPage() {
         <FinalCta />
       </main>
       <LandingFooter />
+      <BackToTop />
     </div>
   )
 }

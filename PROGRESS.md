@@ -533,6 +533,107 @@ confidence is wanted, but every scenario's correctness is independently confirme
    sign-off once convenient (see note above).
 4. Step 7 deployment: see `DEPLOYMENT.md` — already current, migrations already applied.
 
+## Phase 9 (2026-12-26) — audit-driven fixes, Learning module redesign, customization
+
+Scope was a large 15-phase request (full site audit, premium scroll
+animations, Learning module rebuild, sidebar/dashboard customization,
+removing hardcoded default content, deletion safety, sync extension,
+UI polish, mobile/perf, full test matrix). Delivered the highest-priority,
+concretely-verified subset below rather than a shallow pass at all 15 —
+see "Not done" for the honest remainder.
+
+**Real bugs found (via code audit, not guesswork) and fixed:**
+- `OnboardingPage.tsx`: skipping (or not matching) "habits to build" used
+  to silently fall back to seeding 5 hardcoded habits nobody asked for —
+  removed the fallback; zero habits are created unless the user typed or
+  clicked one. Added click-to-add (never auto-added) habit suggestion chips.
+- `DashboardCustomizer.tsx` / `TodayPage.tsx`: the customizer (and the
+  dashboard itself) only ever iterated `settings.dashboardWidgetOrder`,
+  so any widget never added to that array (10 of the 20 registry widgets
+  for a typically-onboarded user — Sleep, Exercise, Energy, Brain dump,
+  Deadlines, Virtual tree, Gratitude, Quick notes, Weekly consistency,
+  Daily checklist) was permanently invisible and un-re-addable. Added
+  `resolveWidgetOrder()` (widgetRegistry.tsx) — the full registry is now
+  always representable; turning a never-added widget on also adds it to
+  the saved order. Verified live (customizer now lists all 20).
+- `VocabularySection.tsx` flashcard review: indexing a running counter
+  into the live (shrinking-as-you-answer) due-list skipped every other
+  word mid-session. Fixed by freezing a `quizQueue` snapshot when the
+  quiz starts.
+- Learning/Skill Development were two separate pages/UIs over the exact
+  same `learningTracks` table with two different "source of truth" lists
+  (a hardcoded `TOPICS` constant vs. `user.skillsToLearn`) — consolidated
+  into one Learning page; `/skills` now redirects to `/learning`;
+  `SkillsPage.tsx` deleted. A one-time additive reconciliation effect
+  surfaces any pre-existing `skillsToLearn` entry that never got a
+  `learningTracks` row, so no existing user's data goes missing.
+
+**Learning module — full redesign** (`features/learning/`, Phase 3,
+explicit high priority): hardcoded 8 software-engineering topics removed;
+new empty state ("What would you like to learn?"); `LearningTrack` type
+extended (additive, old rows unaffected) with description/icon/color/
+category/difficulty/dates/target/resources/milestones/auto-progress/
+archived/pinned/sortOrder; full CRUD (create/edit/rename/delete/archive/
+restore/duplicate/pin/reorder) via `learningActions.ts`; stats header,
+search/filter/sort, grid/list view. Verified live end-to-end including
+milestone-driven auto-progress.
+
+**Sidebar/mobile nav customization** (Phase 5) — new "Customize
+Workspace" section in Settings: show/hide (Settings itself protected),
+drag reorder, rename, pin (pins also drive the mobile bottom tab bar),
+restore defaults/show all. `navConfig.ts`'s `resolveNavGroups`/
+`resolveNavItems` is the single source Sidebar/MobileNav/AppLayout all
+read from. Stored on `AppSettings` (`navHiddenItems`/`navOrder`/
+`navPinned`/`navCustomLabels`) — **not yet wired into the continuous sync
+engine** (see Not done).
+
+**Dashboard customization** (Phase 6) — bug above fixed; added optional
+"Page sections" toggles (greeting/quote, streak+XP, garden preview) which
+previously had no visibility control at all.
+
+**Landing page scroll polish** (Phase 2, scoped) — added: gradient scroll
+progress bar (`ScrollProgress.tsx`), back-to-top button, count-up numbers
+on scroll-into-view (`CountUp.tsx`). The existing landing page (built in
+an earlier session) already had scroll-reveal/stagger animations and the
+interactive garden-slider section; did **not** build the larger
+"sticky-scroll-driven 7-stage garden takeover" — that's a materially
+bigger, separate feature (see Not done).
+
+**Verified this phase:** `tsc -b` clean, client production build succeeds,
+`npm run lint` 0 errors, **70/70 client unit tests pass**, and extensive
+live browser verification (Learning CRUD + milestone auto-progress, demo
+mode seeding reconciliation, sidebar hide/show reflected in real time,
+dashboard customizer showing previously-hidden widgets, landing scroll
+bar/back-to-top/count-up). Server untouched — no new migrations, no
+Prisma changes, nothing applied to production.
+
+**Not done (explicitly, not silently) — honest remainder:**
+- Full 30-page live-site click-through audit — did a targeted code audit
+  instead (confirmed via grep that no other module auto-seeds default
+  records; server `register()` and `ensureLocalProfileForAccount` only
+  ever create profile+settings, never personal content).
+- Sync extension for Learning Tracks and nav/dashboard preferences —
+  `learningTracks` has **no Prisma model at all** (confirmed in
+  SYNC_COVERAGE.md, pre-existing "no-model" gap, unchanged by this
+  phase); `appSettings`/Settings sync is "backend-ready → not wired"
+  (a `PATCH /users/me/settings` endpoint exists but isn't in the
+  continuous push/pull cycle). Extending either is the same bounded,
+  mechanical pattern used for every other module (new migration + dto/
+  service/controller/module + sync handler + entity registry + client
+  wiring) — deliberately not done without your go-ahead, since it means
+  a new Prisma migration.
+- Per-module customization audit for Phase 8's full list (Vocabulary,
+  Bookshelf, DSA, Placement, Freelancing, Finance, Wellness, Journal/
+  Notes, Vision Board) — most already have real CRUD from earlier
+  phases; did not re-audit each one against the full Phase 8 checklist.
+- Deletion/undo recycle-bin system (Phase 10) beyond what already exists
+  per-module (confirm dialogs, hard delete).
+- Multi-breakpoint (320-1920px) responsive screenshot verification and
+  cross-device/two-browser-context Playwright scenarios (Phase 13/14) —
+  not run this phase.
+- Demo guided-tour, forgot-password email flow — already-known gaps from
+  earlier sessions, unchanged.
+
 ## Resuming this project
 Read this file top to bottom, then `ARCHITECTURE.md` for how the pieces
 fit together and `IMPLEMENTATION_PLAN.md` for what each phase actually

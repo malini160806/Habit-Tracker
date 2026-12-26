@@ -4,7 +4,7 @@ import {
   ListChecks, Sprout, TimerReset, Target, FolderKanban,
   Flower2, Trees, BookOpen, GraduationCap, NotebookPen, Image,
   HeartPulse, Smile, Waves, Moon,
-  Binary, Briefcase, Rocket, Laptop,
+  Binary, Briefcase, Laptop,
   Wallet, StickyNote, BarChart3, Trophy, Settings,
 } from 'lucide-react'
 
@@ -64,7 +64,6 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { label: 'DSA Tracker', to: '/dsa', icon: Binary },
       { label: 'Placement Tracker', to: '/placement', icon: Briefcase },
-      { label: 'Skill Development', to: '/skills', icon: Rocket },
       { label: 'Freelancing', to: '/freelancing', icon: Laptop },
     ],
   },
@@ -79,3 +78,67 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
 ]
+
+/** Every real nav item, flattened, in navConfig's own built-in order — the baseline
+ *  "Show all" / "Restore defaults" state falls back to. */
+export function allNavItems(): NavItem[] {
+  return NAV_GROUPS.flatMap((g) => g.items)
+}
+
+export interface ResolvedNavItem extends NavItem {
+  group: string
+  hidden: boolean
+  pinned: boolean
+}
+
+export interface NavPreferences {
+  navHiddenItems?: string[]
+  navOrder?: string[]
+  navPinned?: string[]
+  navCustomLabels?: Record<string, string>
+}
+
+/**
+ * Applies a user's "Customize Workspace" preferences (hidden items, custom order,
+ * pinned items, custom labels — see AppSettings) on top of the fixed navConfig
+ * groups. Settings is never hideable, protecting access to account controls. Returns
+ * a flat, ordered list the caller groups back up however it needs (Sidebar/MobileNav
+ * group by `.group`; the mobile bottom bar just filters by `.pinned`).
+ */
+export function resolveNavItems(prefs: NavPreferences): ResolvedNavItem[] {
+  const byPath = new Map<string, { item: NavItem; group: string }>()
+  for (const group of NAV_GROUPS) {
+    for (const item of group.items) byPath.set(item.to, { item, group: group.title })
+  }
+
+  const order = prefs.navOrder ?? []
+  const known = order.filter((to) => byPath.has(to))
+  const missing = Array.from(byPath.keys()).filter((to) => !known.includes(to))
+  const finalOrder = [...known, ...missing]
+
+  const hidden = new Set(prefs.navHiddenItems ?? [])
+  const pinned = new Set(prefs.navPinned ?? [])
+  const labels = prefs.navCustomLabels ?? {}
+
+  return finalOrder.map((to) => {
+    const { item, group } = byPath.get(to)!
+    const protectedItem = to === '/settings'
+    return {
+      ...item,
+      label: labels[to] ?? item.label,
+      group,
+      hidden: !protectedItem && hidden.has(to),
+      pinned: pinned.has(to),
+    }
+  })
+}
+
+/** Groups resolved items back into the shape Sidebar/MobileNav render, preserving
+ *  navConfig's group order and dropping hidden items (and now-empty groups). */
+export function resolveNavGroups(prefs: NavPreferences): NavGroup[] {
+  const resolved = resolveNavItems(prefs).filter((i) => !i.hidden)
+  const groupOrder = NAV_GROUPS.map((g) => g.title)
+  return groupOrder
+    .map((title) => ({ title, items: resolved.filter((i) => i.group === title) }))
+    .filter((g) => g.items.length > 0)
+}

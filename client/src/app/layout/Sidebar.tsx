@@ -1,9 +1,9 @@
 import { NavLink } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { ChevronsLeft, ChevronsRight, Sparkles } from 'lucide-react'
-import { NAV_GROUPS } from './navConfig'
+import { resolveNavGroups } from './navConfig'
 import { useUiStore } from '@/lib/stores/uiStore'
-import { useCurrentUser } from '@/lib/hooks/useCurrentUser'
+import { useCurrentUser, useSettings } from '@/lib/hooks/useCurrentUser'
 import { xpProgress } from '@/lib/xp'
 import clsx from 'clsx'
 
@@ -11,7 +11,9 @@ export function Sidebar() {
   const collapsed = useUiStore((s) => s.sidebarCollapsed)
   const toggleSidebar = useUiStore((s) => s.toggleSidebar)
   const user = useCurrentUser()
+  const settings = useSettings()
   const progress = xpProgress(user?.xp ?? 0)
+  const navGroups = resolveNavGroups(settings ?? {})
 
   return (
     <motion.aside
@@ -40,7 +42,7 @@ export function Sidebar() {
       </div>
 
       <nav className="flex-1 overflow-y-auto px-2.5 pb-4 space-y-5">
-        {NAV_GROUPS.map((group) => (
+        {navGroups.map((group) => (
           <div key={group.title}>
             {!collapsed && (
               <p
