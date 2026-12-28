@@ -12,6 +12,7 @@ export const TABLE_FOR_ENTITY: Record<SyncEntityType, string> = {
   project: 'projects',
   journalEntry: 'journalEntries',
   note: 'notes',
+  calendarNote: 'calendarNotes',
   book: 'books',
   vocabWord: 'vocabWords',
   waterLog: 'waterLogs',

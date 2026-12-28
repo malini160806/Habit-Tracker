@@ -1,27 +1,39 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
-    <loc>https://habit-tracker-gamma-kohl-27.vercel.app/</loc>
+    <loc>https://www.lifeos2027.in/</loc>
+    <lastmod>2026-12-28</lastmod>
+    <changefreq>weekly</changefreq>
     <priority>1.0</priority>
   </url>
   <url>
-    <loc>https://habit-tracker-gamma-kohl-27.vercel.app/login</loc>
+    <loc>https://www.lifeos2027.in/login</loc>
+    <lastmod>2026-12-28</lastmod>
+    <changefreq>monthly</changefreq>
     <priority>0.5</priority>
   </url>
   <url>
-    <loc>https://habit-tracker-gamma-kohl-27.vercel.app/register</loc>
+    <loc>https://www.lifeos2027.in/register</loc>
+    <lastmod>2026-12-28</lastmod>
+    <changefreq>monthly</changefreq>
     <priority>0.5</priority>
   </url>
   <url>
-    <loc>https://habit-tracker-gamma-kohl-27.vercel.app/demo</loc>
+    <loc>https://www.lifeos2027.in/demo</loc>
+    <lastmod>2026-12-28</lastmod>
+    <changefreq>monthly</changefreq>
     <priority>0.7</priority>
   </url>
   <url>
-    <loc>https://habit-tracker-gamma-kohl-27.vercel.app/privacy</loc>
+    <loc>https://www.lifeos2027.in/privacy</loc>
+    <lastmod>2026-12-28</lastmod>
+    <changefreq>yearly</changefreq>
     <priority>0.2</priority>
   </url>
   <url>
-    <loc>https://habit-tracker-gamma-kohl-27.vercel.app/terms</loc>
+    <loc>https://www.lifeos2027.in/terms</loc>
+    <lastmod>2026-12-28</lastmod>
+    <changefreq>yearly</changefreq>
     <priority>0.2</priority>
   </url>
 </urlset>

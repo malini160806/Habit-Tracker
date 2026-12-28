@@ -14,6 +14,7 @@ import { GoalsModule } from './goals/goals.module.js';
 import { ProjectsModule } from './projects/projects.module.js';
 import { JournalModule } from './journal/journal.module.js';
 import { NotesModule } from './notes/notes.module.js';
+import { CalendarNotesModule } from './calendar-notes/calendar-notes.module.js';
 import { BooksModule } from './books/books.module.js';
 import { VocabModule } from './vocab/vocab.module.js';
 import { WaterModule } from './water/water.module.js';
@@ -57,6 +58,7 @@ const THROTTLE_LIMIT =
     ProjectsModule,
     JournalModule,
     NotesModule,
+    CalendarNotesModule,
     BooksModule,
     VocabModule,
     WaterModule,

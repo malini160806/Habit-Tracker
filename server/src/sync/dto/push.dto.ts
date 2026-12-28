@@ -10,6 +10,7 @@ export const SYNC_ENTITY_TYPES = [
   'project',
   'journalEntry',
   'note',
+  'calendarNote',
   'book',
   'vocabWord',
   'waterLog',

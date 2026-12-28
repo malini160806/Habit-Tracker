@@ -57,6 +57,7 @@ model User {
   freelanceProjects   FreelanceProject[]
   financeTransactions FinanceTransaction[]
   notes               Note[]
+  calendarNotes       CalendarNote[]
   learningTracks      LearningTrack[]
   projects            Project[]
   xpTransactions      XpTransaction[]
@@ -624,6 +625,32 @@ model Note {
   @@index([userId])
   @@index([userId, deletedAt])
   @@map("notes")
+}
+
+// Personal calendar notes (client/src/lib/db/types.ts's CalendarNote) — distinct from
+// Note (the standalone Notes page): these are always day-scoped, surfaced in the
+// Calendar module's date cells and right-side panel.
+model CalendarNote {
+  id          String    @id @default(uuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date        String // yyyy-MM-dd — the day this note belongs to
+  title       String
+  description String?
+  time        String? // HH:mm, optional
+  color       String    @default("#B9A0F5")
+  reminder    String? // HH:mm, optional — mirrors Habit.reminderTime (stored, not yet push-notified)
+  pinned      Boolean   @default(false)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  // --- Phase 8 sync metadata (additive) ---
+  version     Int       @default(1)
+  deletedAt   DateTime?
+
+  @@index([userId])
+  @@index([userId, date])
+  @@index([userId, deletedAt])
+  @@map("calendar_notes")
 }
 
 // A user-created learning topic (client/src/lib/db/types.ts's LearningTrack) — e.g.

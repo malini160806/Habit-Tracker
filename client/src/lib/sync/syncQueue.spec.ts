@@ -18,6 +18,7 @@ import { createGoal, updateGoal, deleteGoal } from '@/lib/actions/goalActions'
 import { createProject } from '@/lib/actions/projectActions'
 import { upsertTodayJournalField, deleteJournalEntry } from '@/lib/actions/journalActions'
 import { createNote, updateNote, deleteNote } from '@/lib/actions/notesActions'
+import { createCalendarNote, updateCalendarNote, deleteCalendarNote, toggleCalendarNotePin, moveCalendarNoteToDate, calendarNotesInRange } from '@/lib/actions/calendarNoteActions'
 import { createBook, updateBook } from '@/lib/actions/bookActions'
 import { addVocabWord, reviewVocabWord } from '@/lib/actions/vocabActions'
 import { logWater, removeLastWaterLog } from '@/lib/actions/waterActions'
@@ -39,6 +40,7 @@ beforeEach(async () => {
   await db.projects.clear()
   await db.journalEntries.clear()
   await db.notes.clear()
+  await db.calendarNotes.clear()
   await db.books.clear()
   await db.vocabWords.clear()
   await db.waterLogs.clear()
@@ -211,6 +213,81 @@ describe('projectActions sync wiring', () => {
     expect(pending).toHaveLength(1)
     expect(pending[0].entityType).toBe('project')
     expect(pending[0].entityId).toBe(project.id)
+  })
+})
+
+describe('calendarNoteActions sync wiring', () => {
+  it('createCalendarNote enqueues a CREATE mutation for a non-guest user', async () => {
+    const note = await createCalendarNote({ userId, date: '2026-03-10', title: 'Dentist appointment' })
+    const pending = await getPendingMutations(userId)
+    expect(pending).toHaveLength(1)
+    expect(pending[0].entityType).toBe('calendarNote')
+    expect(pending[0].entityId).toBe(note.id)
+    expect(pending[0].operation).toBe('CREATE')
+    expect(note.color).toBe('#B9A0F5') // default color when none supplied
+    expect(note.pinned).toBe(false)
+  })
+
+  it('updateCalendarNote enqueues an UPDATE with the correct baseVersion and bumps the local version', async () => {
+    const note = await createCalendarNote({ userId, date: '2026-03-10', title: 'Draft title' })
+    await updateCalendarNote(note.id, { title: 'Final title' })
+
+    const updated = await db.calendarNotes.get(note.id)
+    expect(updated?.title).toBe('Final title')
+    expect(updated?.version).toBe(2)
+
+    const pending = await getPendingMutations(userId)
+    const updateMutation = pending.find((m) => m.operation === 'UPDATE')
+    expect(updateMutation?.baseVersion).toBe(1)
+  })
+
+  it('toggleCalendarNotePin flips the pinned flag', async () => {
+    const note = await createCalendarNote({ userId, date: '2026-03-10', title: 'Pin me' })
+    await toggleCalendarNotePin(note)
+    expect((await db.calendarNotes.get(note.id))?.pinned).toBe(true)
+    const rePinned = await db.calendarNotes.get(note.id)
+    await toggleCalendarNotePin(rePinned!)
+    expect((await db.calendarNotes.get(note.id))?.pinned).toBe(false)
+  })
+
+  it('moveCalendarNoteToDate changes only the date field, preserving the note', async () => {
+    const note = await createCalendarNote({ userId, date: '2026-03-10', title: 'Reschedule me' })
+    await moveCalendarNoteToDate(note, '2026-03-15')
+    const moved = await db.calendarNotes.get(note.id)
+    expect(moved?.date).toBe('2026-03-15')
+    expect(moved?.title).toBe('Reschedule me')
+  })
+
+  it('deleteCalendarNote removes the local row and enqueues a DELETE mutation', async () => {
+    const note = await createCalendarNote({ userId, date: '2026-03-10', title: 'Temp note' })
+    await deleteCalendarNote(note.id)
+    expect(await db.calendarNotes.get(note.id)).toBeUndefined()
+    const pending = await getPendingMutations(userId)
+    expect(pending.some((m) => m.operation === 'DELETE' && m.entityId === note.id)).toBe(true)
+  })
+
+  it('does not enqueue anything for a guest user', async () => {
+    const guestId = 'guest-cal-notes'
+    await createCalendarNote({ userId: guestId, date: '2026-03-10', title: 'Guest note' })
+    expect(await countPending(guestId)).toBe(0)
+  })
+
+  it('calendarNotesInRange only returns notes whose date falls within [from, to]', async () => {
+    await createCalendarNote({ userId, date: '2026-02-28', title: 'Before range' })
+    const inRangeA = await createCalendarNote({ userId, date: '2026-03-01', title: 'Start of range' })
+    const inRangeB = await createCalendarNote({ userId, date: '2026-03-15', title: 'Mid range' })
+    await createCalendarNote({ userId, date: '2026-04-01', title: 'After range' })
+
+    const result = await calendarNotesInRange(userId, '2026-03-01', '2026-03-31')
+    const ids = result.map((n) => n.id).sort()
+    expect(ids).toEqual([inRangeA.id, inRangeB.id].sort())
+  })
+
+  it('multiple notes can share the same date', async () => {
+    await createCalendarNote({ userId, date: '2026-03-10', title: 'First' })
+    await createCalendarNote({ userId, date: '2026-03-10', title: 'Second' })
+    const result = await calendarNotesInRange(userId, '2026-03-10', '2026-03-10')
+    expect(result).toHaveLength(2)
   })
 })
 

@@ -22,6 +22,7 @@ const ALL_TABLES = [
   db.projects,
   db.journalEntries,
   db.notes,
+  db.calendarNotes,
   db.books,
   db.vocabWords,
   db.waterLogs,

@@ -8,6 +8,7 @@ import { createGoalHandler } from './handlers/goal.handler.js';
 import { projectHandler } from './handlers/project.handler.js';
 import { createJournalHandler } from './handlers/journal.handler.js';
 import { noteHandler } from './handlers/note.handler.js';
+import { calendarNoteHandler } from './handlers/calendar-note.handler.js';
 import { createBookHandler } from './handlers/book.handler.js';
 import { vocabWordHandler } from './handlers/vocab-word.handler.js';
 import { createWaterLogHandler } from './handlers/water-log.handler.js';
@@ -68,6 +69,7 @@ export class SyncService {
       project: projectHandler,
       journalEntry: createJournalHandler(xp),
       note: noteHandler,
+      calendarNote: calendarNoteHandler,
       book: createBookHandler(xp),
       vocabWord: vocabWordHandler,
       waterLog: createWaterLogHandler(xp),

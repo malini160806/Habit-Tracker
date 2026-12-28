@@ -498,6 +498,26 @@ export interface Note {
   deletedAt?: string
 }
 
+/** A personal note attached to a specific calendar day — surfaced in the Calendar
+ *  module's date cells and right-side panel. Distinct from `Note` (the standalone
+ *  Notes page): every CalendarNote is day-scoped and multiple can share a date. */
+export interface CalendarNote {
+  id: string
+  userId: string
+  date: string // yyyy-MM-dd — the day this note belongs to
+  title: string
+  description?: string
+  time?: string // HH:mm, optional
+  color: string
+  reminder?: string // HH:mm, optional — mirrors Habit.reminderTime (stored, not push-notified)
+  pinned: boolean
+  createdAt: string
+  updatedAt: string
+  // --- Phase 8 sync metadata (optional: absent on rows never synced) ---
+  version?: number
+  deletedAt?: string
+}
+
 export interface XpTransaction {
   id: string
   userId: string
@@ -714,6 +734,7 @@ export type SyncEntityType =
   | 'project'
   | 'journalEntry'
   | 'note'
+  | 'calendarNote'
   | 'book'
   | 'vocabWord'
   | 'waterLog'

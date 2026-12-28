@@ -1,7 +1,42 @@
 User-agent: *
 Allow: /
+Allow: /login
+Allow: /register
+Allow: /demo
+Allow: /privacy
+Allow: /terms
+
+# Everything below requires a signed-in session and renders no unique public
+# content for a crawler (auth wall or an empty/loading shell) — keep these out
+# of the index so crawl budget goes to the marketing pages above.
 Disallow: /today
 Disallow: /onboarding
 Disallow: /settings
+Disallow: /week
+Disallow: /calendar
+Disallow: /annual
+Disallow: /tasks
+Disallow: /habits
+Disallow: /focus
+Disallow: /goals
+Disallow: /projects
+Disallow: /garden
+Disallow: /forest
+Disallow: /bookshelf
+Disallow: /learning
+Disallow: /journal
+Disallow: /vision-board
+Disallow: /health
+Disallow: /mood
+Disallow: /meditation
+Disallow: /sleep
+Disallow: /dsa
+Disallow: /placement
+Disallow: /freelancing
+Disallow: /finance
+Disallow: /notes
+Disallow: /analytics
+Disallow: /achievements
+Disallow: /m/
 
-Sitemap: https://habit-tracker-gamma-kohl-27.vercel.app/sitemap.xml
+Sitemap: https://www.lifeos2027.in/sitemap.xml

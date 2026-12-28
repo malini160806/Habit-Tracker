@@ -23,6 +23,7 @@ import type {
   VisionCard,
   VisionBoard,
   Note,
+  CalendarNote,
   Project,
   XpTransaction,
   Achievement,
@@ -60,6 +61,7 @@ export class LifeOsDatabase extends Dexie {
   visionCards!: EntityTable<VisionCard, 'id'>
   visionBoards!: EntityTable<VisionBoard, 'id'>
   notes!: EntityTable<Note, 'id'>
+  calendarNotes!: EntityTable<CalendarNote, 'id'>
   projects!: EntityTable<Project, 'id'>
   xpTransactions!: EntityTable<XpTransaction, 'id'>
   achievements!: EntityTable<Achievement, 'id'>
@@ -134,6 +136,13 @@ export class LifeOsDatabase extends Dexie {
       moduleDefinitions: 'id, userId, sectionId, order, hiddenAt, archivedAt, deletedAt',
       moduleRecords: 'id, userId, moduleId, [moduleId+deletedAt], createdAt, deletedAt',
       workspaceSections: 'id, userId, order, hiddenAt, deletedAt',
+    })
+
+    // v5: Calendar module personal notes — new table only, nothing existing is
+    // touched. [userId+date] lets the Calendar page range-query just the visible
+    // month instead of scanning every note the user has ever created.
+    this.version(5).stores({
+      calendarNotes: 'id, userId, date, [userId+date], pinned',
     })
   }
 }
