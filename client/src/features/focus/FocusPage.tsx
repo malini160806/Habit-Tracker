@@ -4,6 +4,7 @@ import { Play, Pause, RotateCcw, Maximize2, Minimize2 } from 'lucide-react'
 import { Card } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { ProgressRing } from '@/components/ui/ProgressRing'
+import { NumericInput } from '@/components/ui/NumericInput'
 import { db } from '@/lib/db/db'
 import { useCurrentUserId } from '@/lib/hooks/useCurrentUser'
 import { useUiStore } from '@/lib/stores/uiStore'
@@ -23,7 +24,7 @@ export default function FocusPage() {
   const userId = useCurrentUserId()
   const pushCelebration = useUiStore((s) => s.pushCelebration)
   const pushToast = useUiStore((s) => s.pushToast)
-  const [customMinutes, setCustomMinutes] = useState(25)
+  const [customMinutes, setCustomMinutes] = useState<number | null>(25)
   const [fullscreen, setFullscreen] = useState(false)
   const [, forceTick] = useState(0)
 
@@ -103,8 +104,15 @@ export default function FocusPage() {
 
       {!active && (
         <div className="flex items-center gap-2 mt-4">
-          <input type="number" min={5} max={120} value={customMinutes} onChange={(e) => setCustomMinutes(Number(e.target.value))} className="w-16 rounded-lg border px-2 py-1 text-[12px] text-center" style={{ background: 'var(--color-bg-secondary)', borderColor: 'var(--color-border)' }} />
-          <Button variant="secondary" size="sm" onClick={() => start('focus', customMinutes)}>Custom session</Button>
+          <NumericInput
+            value={customMinutes}
+            onValueChange={setCustomMinutes}
+            min={5}
+            max={120}
+            allowDecimal={false}
+            className="!w-16 !px-2 !py-1 text-[12px] text-center"
+          />
+          <Button variant="secondary" size="sm" disabled={customMinutes == null} onClick={() => customMinutes != null && start('focus', customMinutes)}>Custom session</Button>
         </div>
       )}
 

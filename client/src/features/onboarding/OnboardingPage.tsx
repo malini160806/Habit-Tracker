@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Sparkles, ArrowRight, ArrowLeft } from 'lucide-react'
 import { Input, Label, Textarea } from '@/components/ui/Field'
+import { NumericInput } from '@/components/ui/NumericInput'
 import { Button } from '@/components/ui/Button'
 import { TagListEditor } from '@/components/ui/TagListEditor'
 import { DEFAULT_ONBOARDING, ALL_WIDGETS, type OnboardingData } from './onboardingTypes'
@@ -220,14 +221,24 @@ export default function OnboardingPage() {
               {step === 7 && (
                 <div>
                   <Label>How much water do you want to drink daily? (ml)</Label>
-                  <Input type="number" min={500} step={250} value={data.waterTargetMl} onChange={(e) => update('waterTargetMl', Number(e.target.value))} />
+                  <NumericInput
+                    value={data.waterTargetMl}
+                    onValueChange={(v) => update('waterTargetMl', v ?? data.waterTargetMl)}
+                    min={500}
+                    allowDecimal={false}
+                  />
                 </div>
               )}
 
               {step === 8 && (
                 <div>
                   <Label>How many books do you want to read this year?</Label>
-                  <Input type="number" min={1} value={data.bookTargetPerYear} onChange={(e) => update('bookTargetPerYear', Number(e.target.value))} />
+                  <NumericInput
+                    value={data.bookTargetPerYear}
+                    onValueChange={(v) => update('bookTargetPerYear', v ?? data.bookTargetPerYear)}
+                    min={1}
+                    allowDecimal={false}
+                  />
                 </div>
               )}
 

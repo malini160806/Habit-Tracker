@@ -3,6 +3,7 @@ import { Download, Upload, Trash2, AlertTriangle } from 'lucide-react'
 import { Card } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { Input, Label, Select } from '@/components/ui/Field'
+import { NumericInput } from '@/components/ui/NumericInput'
 import { AccountSection } from './AccountSection'
 import { CustomizeWorkspaceSection } from './CustomizeWorkspaceSection'
 import { WorkspaceTrashSection } from './WorkspaceTrashSection'
@@ -157,11 +158,21 @@ export default function SettingsPage() {
           </div>
           <div>
             <Label>Daily water target (ml)</Label>
-            <Input type="number" value={user.waterTargetMl} onChange={(e) => userId && db.userProfiles.update(userId, { waterTargetMl: Number(e.target.value) })} />
+            <NumericInput
+              value={user.waterTargetMl}
+              min={1}
+              allowDecimal={false}
+              onValueChange={(v) => v != null && userId && db.userProfiles.update(userId, { waterTargetMl: v })}
+            />
           </div>
           <div>
             <Label>Books per year target</Label>
-            <Input type="number" value={user.bookTargetPerYear} onChange={(e) => userId && db.userProfiles.update(userId, { bookTargetPerYear: Number(e.target.value) })} />
+            <NumericInput
+              value={user.bookTargetPerYear}
+              min={1}
+              allowDecimal={false}
+              onValueChange={(v) => v != null && userId && db.userProfiles.update(userId, { bookTargetPerYear: v })}
+            />
           </div>
           <div className="flex items-end pb-2.5">
             <label className="flex items-center gap-2 text-[12.5px]">

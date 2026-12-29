@@ -16,7 +16,7 @@ const schema = z.object({
   plantType: z.enum(['lavender', 'sunflower', 'lotus', 'bluebell', 'cherry-blossom', 'moonflower', 'rose', 'fern']),
   frequency: z.enum(['daily', 'weekly', 'weekdays', 'custom']),
   targetType: z.enum(['boolean', 'numeric', 'time']),
-  targetValue: z.number().optional(),
+  targetValue: z.number({ error: 'Must be a number' }).min(1, 'Must be at least 1').optional(),
   targetUnit: z.string().optional(),
   polarity: z.enum(['positive', 'negative']),
 })
@@ -113,7 +113,8 @@ export function HabitFormModal({ open, onClose, habit }: { open: boolean; onClos
           {targetType !== 'boolean' && (
             <div>
               <Label>{targetType === 'time' ? 'Minutes' : 'Target value'}</Label>
-              <Input type="number" min={1} {...register('targetValue', { valueAsNumber: true })} />
+              <Input type="number" min={1} {...register('targetValue', { setValueAs: (v) => (v === '' ? undefined : Number(v)) })} />
+              <ErrorText>{errors.targetValue?.message}</ErrorText>
             </div>
           )}
         </div>

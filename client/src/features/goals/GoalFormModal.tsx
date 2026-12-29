@@ -17,7 +17,7 @@ const schema = z.object({
   description: z.string().optional(),
   category: z.enum(CATEGORIES),
   timeframe: z.enum(TIMEFRAMES),
-  targetValue: z.number().min(1),
+  targetValue: z.number({ error: 'Target value must be a number' }).min(1, 'Must be at least 1'),
   unit: z.string().min(1, 'Unit is required'),
   deadline: z.string().min(1, 'Deadline is required'),
   priority: z.enum(['low', 'medium', 'high']),
@@ -77,7 +77,7 @@ export function GoalFormModal({ open, onClose, goal }: { open: boolean; onClose:
         <div className="grid grid-cols-2 gap-3">
           <div>
             <Label>Target value</Label>
-            <Input type="number" {...register('targetValue', { valueAsNumber: true })} />
+            <Input type="number" min={1} {...register('targetValue', { setValueAs: (v) => (v === '' ? undefined : Number(v)) })} />
             <ErrorText>{errors.targetValue?.message}</ErrorText>
           </div>
           <div>

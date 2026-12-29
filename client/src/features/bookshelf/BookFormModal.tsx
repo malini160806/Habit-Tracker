@@ -12,7 +12,7 @@ import type { Book } from '@/lib/db/types'
 const schema = z.object({
   title: z.string().trim().min(1, 'Title is required').max(140),
   author: z.string().trim().min(1, 'Author is required').max(100),
-  totalPages: z.number().min(1, 'Must be at least 1'),
+  totalPages: z.number({ error: 'Total pages must be a number' }).min(1, 'Must be at least 1'),
   status: z.enum(['want-to-read', 'reading', 'completed', 'paused']),
   coverColor: z.string(),
 })
@@ -59,7 +59,7 @@ export function BookFormModal({ open, onClose, book }: { open: boolean; onClose:
         <div className="grid grid-cols-2 gap-3">
           <div>
             <Label>Total pages</Label>
-            <Input type="number" min={1} {...register('totalPages', { valueAsNumber: true })} />
+            <Input type="number" min={1} {...register('totalPages', { setValueAs: (v) => (v === '' ? undefined : Number(v)) })} />
             <ErrorText>{errors.totalPages?.message}</ErrorText>
           </div>
           <div>
