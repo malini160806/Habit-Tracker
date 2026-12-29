@@ -511,6 +511,11 @@ export interface CalendarNote {
   color: string
   reminder?: string // HH:mm, optional — mirrors Habit.reminderTime (stored, not push-notified)
   pinned: boolean
+  /** "day" (default, absent = "day") = tied to `date` exactly, shown in that day's
+   *  cell/column. "week" = a My Week "Weekly Notes" entry — `date` holds that
+   *  week's Monday so it still range-queries correctly, but it is never shown in
+   *  a specific day's cell (Calendar and My Week's day columns both filter it out). */
+  scope?: 'day' | 'week'
   createdAt: string
   updatedAt: string
   // --- Phase 8 sync metadata (optional: absent on rows never synced) ---

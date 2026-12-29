@@ -3,10 +3,11 @@ import { createId } from '../utils/id'
 import { enqueueMutation } from '../sync/syncQueue'
 import { getDeviceId } from '../sync/deviceId'
 import { requestSync } from '../sync/syncManager'
-import type { CalendarNote } from '../db/types'
+import { createTask } from './taskActions'
+import type { CalendarNote, Task } from '../db/types'
 
 export type CreateCalendarNoteInput = Pick<CalendarNote, 'userId' | 'date' | 'title'> &
-  Partial<Pick<CalendarNote, 'description' | 'time' | 'color' | 'reminder'>>
+  Partial<Pick<CalendarNote, 'description' | 'time' | 'color' | 'reminder' | 'scope'>>
 
 function isSyncable(userId: string): boolean {
   return !userId.startsWith('guest-')
@@ -18,6 +19,7 @@ export async function createCalendarNote(input: CreateCalendarNoteInput): Promis
     ...input,
     id: createId(),
     color: input.color ?? '#B9A0F5',
+    scope: input.scope ?? 'day',
     pinned: false,
     createdAt: now,
     updatedAt: now,
@@ -110,4 +112,32 @@ export function calendarNotesInRange(userId: string, fromKey: string, toKey: str
     .where('[userId+date]')
     .between([userId, fromKey], [userId, toKey], true, true)
     .toArray()
+}
+
+export async function duplicateCalendarNote(note: CalendarNote): Promise<CalendarNote> {
+  return createCalendarNote({
+    userId: note.userId,
+    date: note.date,
+    title: `${note.title} (copy)`,
+    description: note.description,
+    time: note.time,
+    color: note.color,
+    reminder: note.reminder,
+    scope: note.scope,
+  })
+}
+
+/** Converts a calendar note into a task scheduled on the same date (and, for a
+ *  day note, the same time), then removes the note — the note's content is fully
+ *  absorbed by the new task rather than left behind as a duplicate record. */
+export async function convertCalendarNoteToTask(note: CalendarNote): Promise<Task> {
+  const task = await createTask({
+    userId: note.userId,
+    title: note.title,
+    notes: note.description,
+    scheduledDate: note.date,
+    startTime: note.scope === 'week' ? undefined : note.time,
+  })
+  await deleteCalendarNote(note.id)
+  return task
 }

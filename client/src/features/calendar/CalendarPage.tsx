@@ -62,7 +62,9 @@ export default function CalendarPage() {
 
   const notesByDay = useMemo(() => {
     const map = new Map<string, CalendarNote[]>()
-    calendarNotes.forEach((n) => {
+    // My Week "weekly notes" (scope 'week') aren't tied to a single day, so they
+    // never surface in a Calendar day cell — only in My Week's Weekly Notes section.
+    calendarNotes.filter((n) => n.scope !== 'week').forEach((n) => {
       const list = map.get(n.date) ?? []
       list.push(n)
       map.set(n.date, list)

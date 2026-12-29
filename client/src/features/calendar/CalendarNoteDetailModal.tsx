@@ -1,10 +1,12 @@
 import { useState, type ChangeEvent } from 'react'
-import { Pin, PinOff, Pencil, Trash2, CalendarClock, Bell, Clock } from 'lucide-react'
+import { Pin, PinOff, Pencil, Trash2, CalendarClock, Bell, Clock, Copy, ListChecks } from 'lucide-react'
 import { Modal } from '@/components/ui/Modal'
 import { Button } from '@/components/ui/Button'
 import { Input, Label } from '@/components/ui/Field'
 import { useUiStore } from '@/lib/stores/uiStore'
-import { deleteCalendarNote, moveCalendarNoteToDate, toggleCalendarNotePin } from '@/lib/actions/calendarNoteActions'
+import {
+  deleteCalendarNote, moveCalendarNoteToDate, toggleCalendarNotePin, duplicateCalendarNote, convertCalendarNoteToTask,
+} from '@/lib/actions/calendarNoteActions'
 import type { CalendarNote } from '@/lib/db/types'
 import { format } from 'date-fns'
 
@@ -16,6 +18,7 @@ export function CalendarNoteDetailModal({
   const requestConfirm = useUiStore((s) => s.requestConfirm)
 
   if (!note) return null
+  const isWeekly = note.scope === 'week'
 
   async function handleMove(e: ChangeEvent<HTMLInputElement>) {
     if (!note) return
@@ -47,13 +50,31 @@ export function CalendarNoteDetailModal({
     await toggleCalendarNotePin(note)
   }
 
+  async function handleDuplicate() {
+    if (!note) return
+    await duplicateCalendarNote(note)
+    pushToast({ message: 'Note duplicated', variant: 'success' })
+    onClose()
+  }
+
+  async function handleConvertToTask() {
+    if (!note) return
+    await convertCalendarNoteToTask(note)
+    pushToast({ message: 'Converted to task', variant: 'success' })
+    onClose()
+  }
+
   return (
     <Modal open={!!note} onClose={onClose} title={note.title} maxWidth="440px">
       <div className="flex items-center gap-2 mb-3">
         <span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ background: note.color }} />
         <p className="text-[12.5px]" style={{ color: 'var(--color-text-secondary)' }}>
-          {format(new Date(`${note.date}T12:00:00`), 'EEEE, d MMMM yyyy')}
-          {note.time && ` · ${note.time}`}
+          {isWeekly ? 'Weekly note' : (
+            <>
+              {format(new Date(`${note.date}T12:00:00`), 'EEEE, d MMMM yyyy')}
+              {note.time && ` · ${note.time}`}
+            </>
+          )}
         </p>
       </div>
 
@@ -67,7 +88,7 @@ export function CalendarNoteDetailModal({
         </div>
       )}
 
-      {moving && (
+      {moving && !isWeekly && (
         <div className="mb-4">
           <Label>Move to date</Label>
           <Input type="date" defaultValue={note.date} onChange={handleMove} autoFocus />
@@ -78,8 +99,12 @@ export function CalendarNoteDetailModal({
         <Button variant="secondary" size="sm" onClick={handleTogglePin}>
           {note.pinned ? <PinOff className="h-3.5 w-3.5" /> : <Pin className="h-3.5 w-3.5" />} {note.pinned ? 'Unpin' : 'Pin'}
         </Button>
-        <Button variant="secondary" size="sm" onClick={() => setMoving((m) => !m)}><CalendarClock className="h-3.5 w-3.5" /> Move</Button>
+        {!isWeekly && (
+          <Button variant="secondary" size="sm" onClick={() => setMoving((m) => !m)}><CalendarClock className="h-3.5 w-3.5" /> Move</Button>
+        )}
         <Button variant="secondary" size="sm" onClick={() => onEdit(note)}><Pencil className="h-3.5 w-3.5" /> Edit</Button>
+        <Button variant="secondary" size="sm" onClick={handleDuplicate}><Copy className="h-3.5 w-3.5" /> Duplicate</Button>
+        <Button variant="secondary" size="sm" onClick={handleConvertToTask}><ListChecks className="h-3.5 w-3.5" /> To task</Button>
         <Button variant="ghost" size="sm" onClick={handleDelete}><Trash2 className="h-3.5 w-3.5" style={{ color: 'var(--color-danger)' }} /></Button>
       </div>
       <p className="text-[10.5px] mt-3 flex items-center gap-1" style={{ color: 'var(--color-text-secondary)' }}>

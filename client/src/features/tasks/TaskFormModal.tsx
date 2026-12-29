@@ -21,14 +21,16 @@ const schema = z.object({
 })
 type FormValues = z.infer<typeof schema>
 
-export function TaskFormModal({ open, onClose, task }: { open: boolean; onClose: () => void; task?: Task }) {
+export function TaskFormModal({
+  open, onClose, task, defaultDate,
+}: { open: boolean; onClose: () => void; task?: Task; defaultDate?: string }) {
   const userId = useCurrentUserId()
   const pushToast = useUiStore((s) => s.pushToast)
   const { register, handleSubmit, reset, formState: { errors, isSubmitting } } = useForm<FormValues>({
     resolver: zodResolver(schema),
-    defaultValues: task
+    values: task
       ? { title: task.title, notes: task.notes, priority: task.priority, dueDate: task.dueDate, scheduledDate: task.scheduledDate, category: task.category, recurrence: task.recurrence ?? 'none' }
-      : { title: '', priority: 'medium', scheduledDate: todayKey(), recurrence: 'none' },
+      : { title: '', priority: 'medium', scheduledDate: defaultDate ?? todayKey(), recurrence: 'none' },
   })
 
   const onSubmit = async (values: FormValues) => {

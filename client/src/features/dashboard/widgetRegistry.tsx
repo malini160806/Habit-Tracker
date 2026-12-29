@@ -19,6 +19,7 @@ import { TreeWidget } from './widgets/TreeWidget'
 import { GratitudeWidget } from './widgets/GratitudeWidget'
 import { QuickNotesWidget } from './widgets/QuickNotesWidget'
 import { ConsistencyWidget } from './widgets/ConsistencyWidget'
+import { TodayNotesWidget } from './widgets/TodayNotesWidget'
 
 export interface WidgetDef {
   id: string
@@ -47,6 +48,7 @@ export const WIDGET_REGISTRY: WidgetDef[] = [
   { id: 'tree', label: 'Virtual tree', Component: TreeWidget, defaultSize: 'normal' },
   { id: 'gratitude', label: 'Daily gratitude', Component: GratitudeWidget, defaultSize: 'normal' },
   { id: 'notes', label: 'Quick notes', Component: QuickNotesWidget, defaultSize: 'normal' },
+  { id: 'todayNotes', label: "Today's notes (Calendar / My Week)", Component: TodayNotesWidget, defaultSize: 'normal' },
   { id: 'consistency', label: 'Weekly consistency', Component: ConsistencyWidget, defaultSize: 'wide' },
 ]
 

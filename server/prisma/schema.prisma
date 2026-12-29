@@ -641,6 +641,10 @@ model CalendarNote {
   color       String    @default("#B9A0F5")
   reminder    String? // HH:mm, optional — mirrors Habit.reminderTime (stored, not yet push-notified)
   pinned      Boolean   @default(false)
+  // "day" (default) = tied to this exact date, shown in that day's cell/column.
+  // "week" = a My Week "Weekly Notes" entry; `date` holds that week's Monday so it
+  // still range-queries correctly, but it is never shown in a specific day's cell.
+  scope       String    @default("day")
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
   // --- Phase 8 sync metadata (additive) ---
