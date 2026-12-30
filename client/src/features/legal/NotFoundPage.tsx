@@ -1,9 +1,16 @@
 import { useNavigate } from 'react-router-dom'
 import { Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
+import { useSeo } from '@/lib/hooks/useSeo'
 
 export default function NotFoundPage() {
   const navigate = useNavigate()
+
+  // vercel.json rewrites every unknown path to index.html with a 200 status (required
+  // for client-side routing to work at all), so without this, every broken/typo'd URL
+  // would be a "soft 404" — indexable, and carrying the homepage's title/description.
+  useSeo({ title: 'Page not found — Life OS 2027', noindex: true })
+
   return (
     <div className="min-h-screen grid place-items-center px-4 text-center" style={{ background: 'var(--color-bg)', color: 'var(--color-text)' }}>
       <div>

@@ -1,7 +1,14 @@
 import { Link } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
+import { useSeo } from '@/lib/hooks/useSeo'
 
 export default function PrivacyPage() {
+  useSeo({
+    title: 'Privacy Policy — Life OS 2027',
+    description: 'How Life OS 2027 stores, syncs and protects your habit, task and goal data.',
+    path: '/privacy',
+  })
+
   return (
     <div className="min-h-screen px-4 py-12" style={{ background: 'var(--color-bg)', color: 'var(--color-text)' }}>
       <div className="max-w-[720px] mx-auto">

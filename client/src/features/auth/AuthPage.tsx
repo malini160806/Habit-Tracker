@@ -9,6 +9,7 @@ import { apiEnabled } from '@/lib/api/client'
 import { register, login } from '@/lib/api/authApi'
 import { ApiError, ApiNetworkError } from '@/lib/api/client'
 import { useAuthSuccess } from '@/lib/auth/useAuthSuccess'
+import { useSeo } from '@/lib/hooks/useSeo'
 import { MigrationModal } from '@/features/settings/MigrationModal'
 import { AuthLayout } from './components/AuthLayout'
 import { AuthField } from './components/AuthField'
@@ -35,6 +36,20 @@ export function AuthPage() {
   const location = useLocation()
   const navigate = useNavigate()
   const mode: 'login' | 'register' = location.pathname === '/register' ? 'register' : 'login'
+
+  useSeo(
+    mode === 'register'
+      ? {
+          title: 'Sign up free — Life OS 2027',
+          description: 'Create your free Life OS 2027 account to sync habits, tasks and goals across every device.',
+          path: '/register',
+        }
+      : {
+          title: 'Log in — Life OS 2027',
+          description: 'Log in to Life OS 2027 to pick up your habits, tasks, goals and progress right where you left off.',
+          path: '/login',
+        }
+  )
 
   const isAuthenticated = useSessionStore((s) => s.isAuthenticated)
   const confirmGuestMode = useSessionStore((s) => s.confirmGuestMode)

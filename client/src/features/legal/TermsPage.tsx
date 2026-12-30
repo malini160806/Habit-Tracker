@@ -1,7 +1,14 @@
 import { Link } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
+import { useSeo } from '@/lib/hooks/useSeo'
 
 export default function TermsPage() {
+  useSeo({
+    title: 'Terms and Conditions — Life OS 2027',
+    description: 'The terms and conditions for using the Life OS 2027 personal productivity app.',
+    path: '/terms',
+  })
+
   return (
     <div className="min-h-screen px-4 py-12" style={{ background: 'var(--color-bg)', color: 'var(--color-text)' }}>
       <div className="max-w-[720px] mx-auto">

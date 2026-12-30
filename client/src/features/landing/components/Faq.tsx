@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { ChevronDown } from 'lucide-react'
 import { SectionHeading } from './SectionHeading'
+import { useJsonLd } from '@/lib/hooks/useJsonLd'
 
 const FAQS: { q: string; a: string }[] = [
   { q: 'What is Life OS?', a: 'A personal productivity workspace that combines habits, tasks and goals with a gamified "garden" — your consistency is what makes it grow.' },
@@ -20,6 +21,19 @@ const FAQS: { q: string; a: string }[] = [
 
 export function Faq() {
   const [open, setOpen] = useState<number | null>(0)
+
+  useJsonLd(
+    {
+      '@context': 'https://schema.org',
+      '@type': 'FAQPage',
+      mainEntity: FAQS.map(({ q, a }) => ({
+        '@type': 'Question',
+        name: q,
+        acceptedAnswer: { '@type': 'Answer', text: a },
+      })),
+    },
+    'faq-page'
+  )
 
   return (
     <section id="faq" className="py-20 md:py-28 px-4">
